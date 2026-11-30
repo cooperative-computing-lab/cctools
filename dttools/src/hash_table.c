@@ -240,6 +240,7 @@ int hash_table_insert(struct hash_table *table, const char *key, const void *val
 					} else if (duplicate_key_warnings == 10) {
 						notice(D_DEBUG, "[additional warnings suppressed]");
 					}
+
 					/*
 					Known memory leak: the old entry (and its copy of the key)
 					is overwritten below and never freed. This is deliberate.
@@ -393,8 +394,7 @@ char **hash_table_keys(struct hash_table *table)
 	char *key = 0;
 	void *value = 0;
 	int i = 0;
-	int iteration;
-	HASH_TABLE_ITERATE(table, iteration, key, value)
+	HASH_TABLE_ITERATE(table, key, value)
 	{
 		keys[i++] = strdup(key);
 	}
@@ -597,10 +597,9 @@ void *hash_table_remove_random(struct hash_table *table)
 
 void hash_table_foreach_ro(struct hash_table *table, void (*func)(const char *key, void *value, void *arg), void *arg)
 {
-	int iteration;
 	char *key;
 	void *value;
-	HASH_TABLE_ITERATE(table, iteration, key, value)
+	HASH_TABLE_ITERATE(table, key, value)
 	{
 		func(key, value, arg);
 	}

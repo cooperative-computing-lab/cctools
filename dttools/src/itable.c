@@ -156,6 +156,7 @@ static void itable_grow(struct itable *table)
 
 /* Consider the current size of the table and grow or shrink as necessary. */
 
+
 static int itable_consider_rehash(struct itable *table)
 {
 	/* Never rehash the table while cursors are actively iterating. */
@@ -226,6 +227,7 @@ int itable_insert(struct itable *table, UINT64_T key, const void *value)
 					} else if (duplicate_key_warnings == 10) {
 						notice(D_DEBUG, "[additional warnings suppressed]");
 					}
+
 					/*
 					Known memory leak: the old entry is overwritten below and
 					never freed. This is deliberate. Inserting over an existing
@@ -532,10 +534,9 @@ void *itable_remove_random(struct itable *table)
 
 void itable_foreach_ro(struct itable *table, void (*func)(UINT64_T key, void *value, void *arg), void *arg)
 {
-	int iteration;
 	UINT64_T key;
 	void *value;
-	ITABLE_ITERATE(table, iteration, key, value)
+	ITABLE_ITERATE(table, key, value)
 	{
 		func(key, value, arg);
 	}
