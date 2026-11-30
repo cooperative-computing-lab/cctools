@@ -156,7 +156,6 @@ static void itable_grow(struct itable *table)
 
 /* Consider the current size of the table and grow or shrink as necessary. */
 
-
 static int itable_consider_rehash(struct itable *table)
 {
 	/* Never rehash the table while cursors are actively iterating. */
