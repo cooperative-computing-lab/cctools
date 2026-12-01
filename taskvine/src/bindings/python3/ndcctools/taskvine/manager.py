@@ -2110,7 +2110,7 @@ class Factory(object):
     # One of `manager_name`, `manager_host_port`, or `manager` should be specified.
     # If factory_binary or worker_binary is not
     # specified, $PATH will be searched.
-    def __init__(self, batch_type="local", manager=None, manager_host_port=None, manager_name=None, factory_binary=None, worker_binary=None, log_file=os.devnull, **options):
+    def __init__(self, batch_type="local", manager=None, manager_host_port=None, manager_name=None, factory_binary=None, worker_binary=None, log_file=os.devnull, workers=None, **options):
         self._config_file = None
         self._factory_proc = None
         self._log_file = log_file
@@ -2125,6 +2125,11 @@ class Factory(object):
         self._factory_binary = self._find_exe(factory_binary, "vine_factory")
 
         self._opts["scratch-dir"] = None
+        
+        # Handle common case of a fixed number of workers.
+        if workers:
+            self._opts["min-workers"] = self._opts["max-workers"] = workers
+
         if manager:
             # we really would want to use the staging path of the manager, but
             # since the manager may cleanup before the factory terminates,
