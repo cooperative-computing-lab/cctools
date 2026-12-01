@@ -46,7 +46,8 @@ import sys
 import tempfile
 import time
 import uuid
-
+import getpass
+import secrets
 
 ##
 # @class ndcctools.taskvine.Manager
@@ -67,7 +68,8 @@ class Manager(object):
     #
     # @param self       Reference to the current manager object.
     # @param port       The port number to listen on. If zero, then a random port is chosen. A range of possible ports (low, hight) can be also specified instead of a single integer. Default is 9123
-    # @param name       The project name to use.
+    # @param shortname  A short project name which will be appended with a username and random string.
+    # @param name       A complete project name to use without modification.
     # @param shutdown   Automatically shutdown workers when manager is finished. Disabled by default.
     # @param run_info_path      Directory to archive workflow log directories, it is the upper level directory to run_info_template. If None, defaults to "vine-run-info"
     # @param run_info_template  See run_info_path. If None, defaults by a %Y-%m-%dT%H%M%S format.
@@ -81,6 +83,7 @@ class Manager(object):
     # @see vine_create    - For more information about environmental variables that affect the behavior this method.
     def __init__(self,
                  port=cvine.VINE_DEFAULT_PORT,
+                 shortname=None,
                  name=None,
                  shutdown=False,
                  run_info_path="vine-run-info",
@@ -153,6 +156,11 @@ class Manager(object):
                     msg += f"\nstaging_path: {os.path.abspath(staging_path)}"
 
                 raise Exception(msg)
+
+            if shortname:
+                username = getpass.getuser()
+                random = secrets.token_hex(4)
+                name = f"{shortname}-{username}-{random}"
 
             if name:
                 cvine.vine_set_name(self._taskvine, name)
