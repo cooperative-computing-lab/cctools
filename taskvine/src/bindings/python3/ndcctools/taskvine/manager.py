@@ -376,6 +376,8 @@ class Manager(object):
     # @endcode
     @property
     def stats(self):
+        # When the user makes an explicit request, update cached stats.
+        cvine.vine_get_stats(self._taskvine,self._stats)
         return self._stats
 
     ##
