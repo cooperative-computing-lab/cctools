@@ -1366,7 +1366,94 @@ class Manager(object):
             return task
         return None
 
-    ##
+    # Wait for all tasks submitted to the manager to complete.
+    # Show a progress bar if pbar is True
+    
+    def wait_all( self, pbar=False ):
+        if pbar:
+            return self.wait_all_pbar()
+        else:
+            return self.wait_all_quiet()
+
+    # Wait (quietly) for all tasks submitted to the manager to complete.
+    # Returns a generator of completed tasks.
+    
+    def wait_all_quiet( self ):
+        while not self.empty():
+            task = self.wait(30)
+            if task:
+                yield task
+
+    # Wait for all tasks submitted to the manager to complete.
+    # Display some nice progress bars along the way.
+    # Returns a generator of completed tasks.
+    # Manual check done here b/c tqdm was not always in the standard environment.
+    
+    def wait_all_pbar( self ):
+
+        try:
+            import tqdm
+        except:
+            print("Warning: Unable to import tqdm, falling back to wait_all_quiet.")
+            return self.wait_all_quiet()
+
+        tasks_failed = 0
+        max_workers = 100
+        wait_time = 1
+        total_loops = 0
+        
+        s = self.stats
+
+        with tqdm.tqdm(total=max_workers,desc=" Workers Avail",bar_format="{l_bar}{bar}| {n_fmt}",colour="yellow") as wbar:
+            with tqdm.tqdm(total=s.tasks_submitted,desc=" Tasks Running",unit="tasks",colour="blue") as rbar:
+                with tqdm.tqdm(total=s.tasks_submitted,desc="Tasks Complete",unit="tasks",colour="green") as pbar:
+
+                    while not self.empty():
+
+                        # Wait for some activity to happen at the manager.
+                        # wait_time is not a lower limit but the max idleness time.
+                        # Start off with a short wait time, and increase gradually.
+
+                        total_loops += 1
+
+                        if total_loops < 10:
+                            wait_time = 1
+                        elif total_loops < 30:
+                            wait_time = 2
+                        else:
+                            wait_time = 5
+
+                        task = self.wait(wait_time)
+
+                        # If a task was returned, keep it, otherwise just update display.
+                        
+                        if task:
+                            if not task.successful():
+                                tasks_failed += 1
+                            task_just_finished = 1
+                        else:
+                            task_just_finished = 0
+
+                        # Note that stats are retrieved *after* the task is complete.
+                        # And so we add the just completed task back into running,
+                        # to avoid the misleading display of "one worker, nothing running"
+                        
+                        s = self.stats
+
+                        max_workers = max(max_workers,s.workers_connected)
+                        wbar.n = s.workers_connected
+                        wbar.total = max_workers
+                        wbar.refresh()
+
+                        rbar.n = s.tasks_running + task_just_finished
+                        rbar.refresh()
+
+                        pbar.n = s.tasks_done
+                        pbar.refresh()
+
+                        yield task
+
+##
     # Should return a dictionary with information for the status display.
     # This method is meant to be overriden by custom applications.
     #
