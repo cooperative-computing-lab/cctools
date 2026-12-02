@@ -15,6 +15,7 @@ with factory:
     print(f"Submitting tasks...")
     for value in range (0,100):
         task = vine.Task(f"echo Hello TaskVine {value}!")
+        task.set_cores(1)
         manager.submit(task)
 
     print(f"Waiting for tasks...")
