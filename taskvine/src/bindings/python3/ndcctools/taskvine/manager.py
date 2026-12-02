@@ -1366,29 +1366,30 @@ class Manager(object):
             return task
         return None
 
-    # Wait for all tasks submitted to the manager to complete.
+    # Return submitted tasks as they complete.
     # Show a progress bar if pbar is True
-    
-    def wait_all( self, pbar=False ):
-        if pbar:
-            return self.wait_all_pbar()
-        else:
-            return self.wait_all_quiet()
-
-    # Wait (quietly) for all tasks submitted to the manager to complete.
     # Returns a generator of completed tasks.
     
-    def wait_all_quiet( self ):
+    def as_completed( self, pbar=False ):
+        if pbar:
+            return self.as_completed_pbar()
+        else:
+            return self.as_completed_quiet()
+
+    # Return submitted tasks as they complete. (quietly)
+    # Returns a generator of completed tasks.
+    
+    def as_completed_quiet( self ):
         while not self.empty():
             task = self.wait(30)
             if task:
                 yield task
 
-    # Wait for all tasks submitted to the manager to complete.
+    # Return submitted tasks as they complete.
     # Display some nice progress bars along the way.
     # Returns a generator of completed tasks.
     
-    def wait_all_pbar( self ):
+    def as_completed_pbar( self ):
 
         # Manual check done here b/c tqdm was not always in the standard environment.
         # And we have a safe fallback to a silent generator.
@@ -1396,8 +1397,8 @@ class Manager(object):
         try:
             import tqdm
         except:
-            print("Warning: Unable to import tqdm, falling back to wait_all_quiet.")
-            return self.wait_all_quiet()
+            print("Warning: Unable to import tqdm, falling back to as_completed_quiet.")
+            return self.as_completed_quiet()
 
         wait_time = 1
         total_loops = 0

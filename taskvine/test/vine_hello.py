@@ -18,13 +18,13 @@ with factory:
         task.set_cores(1)
         manager.submit(task)
 
-    print(f"Waiting for tasks...")
-    tasks = manager.wait_all(pbar=True)
+    print(f"Running tasks...")
+    tasks = manager.as_completed(pbar=True)
 
-    print(f"Task completion status:")
+    # Show task results once all have completed:
     for task in list(tasks):
         if task.successful():
-            print(f"Task {task.id} success exit_code: {task.exit_code} output: {task.output}",end="")
+            print(f"Task {task.id} success output: {task.output}",end="")
         elif task.completed():
             print(f"Task {task.id} failed exit_code: {task.exit_code} output: {task.output}",end="")
         else:
