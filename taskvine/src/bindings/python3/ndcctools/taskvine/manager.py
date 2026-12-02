@@ -1387,26 +1387,26 @@ class Manager(object):
     # Wait for all tasks submitted to the manager to complete.
     # Display some nice progress bars along the way.
     # Returns a generator of completed tasks.
-    # Manual check done here b/c tqdm was not always in the standard environment.
     
     def wait_all_pbar( self ):
 
+        # Manual check done here b/c tqdm was not always in the standard environment.
+        # And we have a safe fallback to a silent generator.
+        
         try:
             import tqdm
         except:
             print("Warning: Unable to import tqdm, falling back to wait_all_quiet.")
             return self.wait_all_quiet()
 
-        tasks_failed = 0
-        max_workers = 100
         wait_time = 1
         total_loops = 0
-        
-        s = self.stats
 
-        with tqdm.tqdm(total=max_workers,desc=" Workers Avail",bar_format="{l_bar}{bar}| {n_fmt}",colour="yellow") as wbar:
-            with tqdm.tqdm(total=s.tasks_submitted,desc=" Tasks Running",unit="tasks",colour="blue") as rbar:
-                with tqdm.tqdm(total=s.tasks_submitted,desc="Tasks Complete",unit="tasks",colour="green") as pbar:
+        s = self.stats
+        
+        with tqdm.tqdm(position=0, desc="TaskVine", bar_format="{desc}", colour="yellow") as wbar:
+            with tqdm.tqdm(position=1, total=s.tasks_submitted, desc="Tasks  Running", unit="tasks", bar_format="{desc}:   {n} |{bar}| {n}/{total} tasks", colour="blue") as rbar:
+                with tqdm.tqdm(position=2, total=s.tasks_submitted, desc="Tasks Complete", unit="tasks", colour="green") as cbar:
 
                     while not self.empty():
 
@@ -1425,33 +1425,36 @@ class Manager(object):
 
                         task = self.wait(wait_time)
 
-                        # If a task was returned, keep it, otherwise just update display.
-                        
-                        if task:
-                            if not task.successful():
-                                tasks_failed += 1
-                            task_just_finished = 1
-                        else:
-                            task_just_finished = 0
-
                         # Note that stats are retrieved *after* the task is complete.
                         # And so we add the just completed task back into running,
                         # to avoid the misleading display of "one worker, nothing running"
                         
+                        if task:
+                            task_just_finished = 1
+                        else:
+                            task_just_finished = 0
+
                         s = self.stats
 
-                        max_workers = max(max_workers,s.workers_connected)
-                        wbar.n = s.workers_connected
-                        wbar.total = max_workers
+                        t_memory = math.ceil(s.total_memory/1024)
+                        t_disk   = math.ceil(s.total_disk/1024)
+
+                        wbar.set_description(f"TaskVine: {s.workers_connected} workers with {s.total_cores} cores, {s.total_gpus} gpus, {t_memory}GB memory, {t_disk}GB disk total")
                         wbar.refresh()
 
                         rbar.n = s.tasks_running + task_just_finished
+                        rbar.total = s.tasks_submitted
                         rbar.refresh()
 
-                        pbar.n = s.tasks_done
-                        pbar.refresh()
+                        cbar.n = s.tasks_done
+                        cbar.total = s.tasks_submitted
+                        cbar.refresh()
 
-                        yield task
+                        # Careful: task could be None if nothing completed
+                        # in the available timeout given to self.wait(t)
+
+                        if task:
+                            yield task
 
 ##
     # Should return a dictionary with information for the status display.
