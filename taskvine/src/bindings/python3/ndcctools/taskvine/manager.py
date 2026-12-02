@@ -1428,7 +1428,8 @@ class Manager(object):
 
                         # Note that stats are retrieved *after* the task is complete.
                         # And so we add the just completed task back into running,
-                        # to avoid the misleading display of "one worker, nothing running"
+                        # along with tasks in the manager's complete queue,
+                        # to avoid the confusing display of "one worker, nothing running"
                         
                         if task:
                             task_just_finished = 1
@@ -1443,7 +1444,7 @@ class Manager(object):
                         wbar.set_description(f"TaskVine: {s.workers_connected} workers with {s.total_cores} cores, {s.total_gpus} gpus, {t_memory}GB memory, {t_disk}GB disk total")
                         wbar.refresh()
 
-                        rbar.n = s.tasks_running + task_just_finished
+                        rbar.n = s.tasks_running + s.tasks_with_results + task_just_finished
                         rbar.total = s.tasks_submitted
                         rbar.refresh()
 
