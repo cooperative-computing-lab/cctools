@@ -1405,9 +1405,9 @@ class Manager(object):
 
         s = self.stats
         
-        with tqdm.tqdm(position=0, desc="TaskVine", bar_format="{desc}", colour="yellow") as wbar:
+        with tqdm.tqdm(position=2, total=s.tasks_submitted, desc="Tasks Complete", unit="tasks", colour="green") as cbar:
             with tqdm.tqdm(position=1, total=s.tasks_submitted, desc="Tasks  Running", unit="tasks", bar_format="{desc}:   {n} |{bar}| {n}/{total} tasks", colour="blue") as rbar:
-                with tqdm.tqdm(position=2, total=s.tasks_submitted, desc="Tasks Complete", unit="tasks", colour="green") as cbar:
+                with tqdm.tqdm(position=0, desc="TaskVine", bar_format="{desc}", colour="yellow") as wbar:
 
                     while not self.empty():
 
