@@ -1,7 +1,7 @@
 #! /usr/bin/env python
 
 # TaskVine "hello world" demonstration.
-# Generates 100 tasks that run a local worker.
+# Generates 100 tasks that run on a local worker.
 
 import ndcctools.taskvine as vine
 
@@ -22,12 +22,11 @@ with factory:
 
     print(f"Task completion status:")
     for task in list(tasks):
-        if task:
-            if task.successful():
-                print(f"Task {task.id} success exit_code: {task.exit_code} output: {task.output}",end="")
-            elif task.completed():
-                print(f"Task {task.id} failed exit_code: {task.exit_code} output: {task.output}",end="")
-            else:
-                print(f"task {task.id} incomplete: {task.result}")
+        if task.successful():
+            print(f"Task {task.id} success exit_code: {task.exit_code} output: {task.output}",end="")
+        elif task.completed():
+            print(f"Task {task.id} failed exit_code: {task.exit_code} output: {task.output}",end="")
+        else:
+            print(f"task {task.id} incomplete: {task.result}")
 
     print(f"All tasks complete.")
