@@ -1398,7 +1398,7 @@ class Manager(object):
         # Track tasks done independently to make it responsive.
         total_tasks_done = s.tasks_done
 
-         from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
+        from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
         from rich.panel import Panel
         from rich.console import Group
         from rich.live import Live
