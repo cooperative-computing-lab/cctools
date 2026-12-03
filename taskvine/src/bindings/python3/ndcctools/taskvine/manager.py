@@ -1397,7 +1397,7 @@ class Manager(object):
             from rich.text import Text
         except ImportError:
             print("Unable to \"import rich\" for progress bar, falling back to quiet mode...")
-            return self.as_completed_quiet()
+            yield from self.as_completed_quiet()
 
         wait_time = 1
         start_time = time.monotonic()
