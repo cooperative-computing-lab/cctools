@@ -177,7 +177,6 @@ class Manager(object):
                 sys.stderr.write("Something went wrong with the custom initialization function.")
                 raise
             self._refresh_stats()
-            self._stats_updated_at = time.monotonic()
             self._update_status_display()
 
             if self.prometheus_port is not None:
@@ -296,13 +295,13 @@ class Manager(object):
         cvine.vine_get_stats(self._taskvine, self._stats)
         for category, stats in self._stats_category.items():
             cvine.vine_get_stats_category(self._taskvine, category, stats)
+        self._stats_updated_at = time.monotonic()
 
     def _update_stats_if_due(self):
         now = time.monotonic()
         if (self._stats_updated_at is None
                 or now - self._stats_updated_at >= self._STATS_REFRESH_INTERVAL):
             self._refresh_stats()
-            self._stats_updated_at = now
 
     def __enter__(self):
         return self
@@ -384,8 +383,6 @@ class Manager(object):
     # @endcode
     @property
     def stats(self):
-        # When the user makes an explicit request, update cached stats.
-        cvine.vine_get_stats(self._taskvine,self._stats)
         return self._stats
 
     ##
@@ -1401,8 +1398,10 @@ class Manager(object):
             return self.as_completed_quiet()
 
         wait_time = 1
-        total_loops = 0
+        start_time = time.monotonic()
 
+        # Force a refresh here to get tasks_submitted accurately.
+        self._refresh_stats()
         s = self.stats
         
         with tqdm.tqdm(position=2, total=s.tasks_submitted, desc="Tasks Complete", unit="tasks", colour="green") as cbar:
@@ -1411,27 +1410,27 @@ class Manager(object):
 
                     while not self.empty():
 
-                        # Wait for some activity to happen at the manager.
-                        # wait_time is not a lower limit but the max idleness time.
-                        # Start off with a short wait time, and increase gradually.
+                        # The wait time and status interval should be more
+                        # responsive at the start of the application, then
+                        # back off to avoid expensive calls to vine_stats().
 
-                        total_loops += 1
-
-                        if total_loops < 10:
+                        elapsed = time.monotonic() - start_time
+                        if elapsed < 10:
                             wait_time = 1
-                        elif total_loops < 30:
+                        elif elapsed < 60:
                             wait_time = 2
                         else:
                             wait_time = 5
 
+                        self._STATS_REFRESH_INTERVAL = wait_time
+                        
                         task = self.wait(wait_time)
 
                         # Note that stats are retrieved *after* the task is complete.
-                        # And so we add the just completed task back into running,
-                        # along with tasks in the manager's complete queue,
+                        # So we add back in the just completed task
                         # to avoid the confusing display of "one worker, nothing running"
                         
-                        if task:
+                        if task and s.tasks_running == 0:
                             task_just_finished = 1
                         else:
                             task_just_finished = 0
@@ -1444,7 +1443,7 @@ class Manager(object):
                         wbar.set_description(f"TaskVine: {s.workers_connected} workers with {s.total_cores} cores, {s.total_gpus} gpus, {t_memory}GB memory, {t_disk}GB disk total")
                         wbar.refresh()
 
-                        rbar.n = s.tasks_running + s.tasks_with_results + task_just_finished
+                        rbar.n = s.tasks_running + task_just_finished
                         rbar.total = s.tasks_submitted
                         rbar.refresh()
 
