@@ -49,6 +49,17 @@ import uuid
 import getpass
 import secrets
 
+try:
+    from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
+    from rich.panel import Panel
+    from rich.console import Group
+    from rich.live import Live
+    from rich.text import Text
+    rich_available = True
+except ImportError:
+    rich_available = False
+
+
 
 ##
 # @class ndcctools.taskvine.Manager
@@ -1370,7 +1381,11 @@ class Manager(object):
 
     def as_completed(self, pbar=False):
         if pbar:
-            return self.as_completed_pbar()
+            if rich_available:
+                return self.as_completed_pbar()
+            else:
+                print("TaskVine: unable to \"import rich\", proceeding without progress bar...")
+                return self.as_completed_quiet()
         else:
             return self.as_completed_quiet()
 
@@ -1388,16 +1403,6 @@ class Manager(object):
     # Returns a generator of completed tasks.
 
     def as_completed_pbar(self):
-
-        try:
-            from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
-            from rich.panel import Panel
-            from rich.console import Group
-            from rich.live import Live
-            from rich.text import Text
-        except ImportError:
-            print("Unable to \"import rich\" for progress bar, falling back to quiet mode...")
-            yield from self.as_completed_quiet()
 
         wait_time = 1
         start_time = time.monotonic()
