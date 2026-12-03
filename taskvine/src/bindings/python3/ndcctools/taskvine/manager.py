@@ -50,11 +50,10 @@ import getpass
 import secrets
 
 try:
-    import rich
+    import rich # noqa F401
     rich_available = True
 except ImportError:
     rich_available = False
-
 
 
 ##
@@ -1399,7 +1398,6 @@ class Manager(object):
     # Returns a generator of completed tasks.
 
     def as_completed_pbar(self):
-        
         from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
         from rich.panel import Panel
         from rich.console import Group
@@ -1453,7 +1451,7 @@ class Manager(object):
                 wtext.plain = f"Using Workers  {s.workers_connected} workers with {s.total_cores} cores, {s.total_gpus} gpus, {t_memory}GB memory, {t_disk}GB disk"
 
                 progress.update(rbar, completed=(s.tasks_running), total=s.tasks_submitted)
-                progress.update(cbar, completed=(current_tasks_done-start_tasks_done), total=s.tasks_submitted-start_tasks_done)
+                progress.update(cbar, completed=(current_tasks_done - start_tasks_done), total=s.tasks_submitted - start_tasks_done)
                 live.refresh()
 
                 # Careful: task could be None if nothing completed
