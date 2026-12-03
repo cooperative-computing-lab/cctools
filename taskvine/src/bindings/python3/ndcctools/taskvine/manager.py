@@ -49,6 +49,7 @@ import uuid
 import getpass
 import secrets
 
+
 ##
 # @class ndcctools.taskvine.Manager
 # class ndcctools.taskvine.manager.Manager
@@ -1366,8 +1367,8 @@ class Manager(object):
     # Return submitted tasks as they complete.
     # Show a progress bar if pbar is True
     # Returns a generator of completed tasks.
-    
-    def as_completed( self, pbar=False ):
+
+    def as_completed(self, pbar=False):
         if pbar:
             return self.as_completed_pbar()
         else:
@@ -1375,8 +1376,8 @@ class Manager(object):
 
     # Return submitted tasks as they complete. (quietly)
     # Returns a generator of completed tasks.
-    
-    def as_completed_quiet( self ):
+
+    def as_completed_quiet(self):
         while not self.empty():
             task = self.wait(30)
             if task:
@@ -1385,8 +1386,8 @@ class Manager(object):
     # Return submitted tasks as they complete.
     # Display some nice progress bars along the way.
     # Returns a generator of completed tasks.
-    
-    def as_completed_pbar( self ):
+
+    def as_completed_pbar(self):
 
         try:
             from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
@@ -1395,7 +1396,7 @@ class Manager(object):
             from rich.live import Live
             from rich.text import Text
         except ImportError:
-            print("Unable to "import rich" for progress bar, falling back to quiet mode...")
+            print("Unable to \"import rich\" for progress bar, falling back to quiet mode...")
             return self.as_completed_quiet()
 
         wait_time = 1
@@ -1409,10 +1410,10 @@ class Manager(object):
         total_tasks_done = s.tasks_done
 
         wtext = Text("Using Workers  ")
-        progress = Progress( TextColumn("{task.description}"), BarColumn(),MofNCompleteColumn(),TimeElapsedColumn(), TimeRemainingColumn())
-        rbar = progress.add_task("Tasks Running",total=s.tasks_submitted)
-        cbar = progress.add_task("Tasks Complete",total=s.tasks_submitted)
-        panel = Panel(Group(wtext,progress),title="TaskVine Manager")
+        progress = Progress(TextColumn("{task.description}"), BarColumn(), MofNCompleteColumn(), TimeElapsedColumn(), TimeRemainingColumn())
+        rbar = progress.add_task("Tasks Running", total=s.tasks_submitted)
+        cbar = progress.add_task("Tasks Complete", total=s.tasks_submitted)
+        panel = Panel(Group(wtext, progress), title="TaskVine Manager")
 
         with Live(panel, auto_refresh=False) as live:
             while not self.empty():
@@ -1428,9 +1429,9 @@ class Manager(object):
                     wait_time = 2
                 else:
                     wait_time = 5
-                    
+
                 self._STATS_REFRESH_INTERVAL = wait_time
-                        
+
                 task = self.wait(wait_time)
 
                 if task:
@@ -1438,15 +1439,15 @@ class Manager(object):
 
                 s = self.stats
 
-                t_memory = math.ceil(s.total_memory/1024)
-                t_disk   = math.ceil(s.total_disk/1024)
+                t_memory = math.ceil(s.total_memory / 1024)
+                t_disk = math.ceil(s.total_disk / 1024)
 
                 wtext.plain = f"Using Workers  {s.workers_connected} workers with {s.total_cores} cores, {s.total_gpus} gpus, {t_memory}GB memory, {t_disk}GB disk"
 
-                progress.update(rbar,completed=(s.tasks_running),total=s.tasks_submitted)
-                progress.update(cbar,completed=(total_tasks_done),total=s.tasks_submitted)
+                progress.update(rbar, completed=(s.tasks_running), total=s.tasks_submitted)
+                progress.update(cbar, completed=(total_tasks_done), total=s.tasks_submitted)
                 live.refresh()
-                        
+
                 # Careful: task could be None if nothing completed
                 # in the available timeout given to self.wait(t)
 
@@ -2212,7 +2213,7 @@ class Factory(object):
         self._factory_binary = self._find_exe(factory_binary, "vine_factory")
 
         self._opts["scratch-dir"] = None
-        
+
         # Handle common case of a fixed number of workers.
         if workers:
             self._opts["min-workers"] = self._opts["max-workers"] = workers
@@ -2229,7 +2230,7 @@ class Factory(object):
             if name.replace("_", "-") not in self._command_line_options:
                 raise TypeError(f"Unexpected Factory option: {name!r}")
             setattr(self, name, value)
-            
+
     def _set_manager(self, batch_type, manager, manager_host_port, manager_name):
         if manager:
             if manager.using_ssl:
