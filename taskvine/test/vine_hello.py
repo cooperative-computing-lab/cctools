@@ -14,7 +14,7 @@ print(f"TaskVine factory starting {factory.min_workers} worker(s) on {factory.ba
 with factory:
     print(f"Submitting tasks...")
     for value in range (0,100):
-        task = vine.Task(f"echo Hello TaskVine {value}!")
+        task = vine.Task(f"sleep 1; echo Hello TaskVine {value} at $(date +%T)")
         task.set_cores(1)
         manager.submit(task)
 
