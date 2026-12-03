@@ -50,11 +50,7 @@ import getpass
 import secrets
 
 try:
-    from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
-    from rich.panel import Panel
-    from rich.console import Group
-    from rich.live import Live
-    from rich.text import Text
+    import rich
     rich_available = True
 except ImportError:
     rich_available = False
@@ -1403,6 +1399,12 @@ class Manager(object):
     # Returns a generator of completed tasks.
 
     def as_completed_pbar(self):
+        
+        from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
+        from rich.panel import Panel
+        from rich.console import Group
+        from rich.live import Live
+        from rich.text import Text
 
         wait_time = 1
         start_time = time.monotonic()
