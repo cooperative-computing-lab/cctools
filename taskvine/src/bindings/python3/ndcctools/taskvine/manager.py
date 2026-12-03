@@ -1388,74 +1388,66 @@ class Manager(object):
     
     def as_completed_pbar( self ):
 
-        # Manual check done here b/c tqdm was not always in the standard environment.
-        # And we have a safe fallback to a silent generator.
-        
-        try:
-            import tqdm
-        except:
-            print("Warning: Unable to import tqdm, falling back to as_completed_quiet.")
-            return self.as_completed_quiet()
-
         wait_time = 1
         start_time = time.monotonic()
 
-        # Force a refresh here to get tasks_submitted accurately.
+        # Force a refresh here to get initial accurate count
         self._refresh_stats()
         s = self.stats
+
+        # Track tasks done independently to make it responsive.
+        total_tasks_done = s.tasks_done
+
+         from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
+        from rich.panel import Panel
+        from rich.console import Group
+        from rich.live import Live
+        from rich.text import Text
         
-        with tqdm.tqdm(position=2, total=s.tasks_submitted, desc="Tasks Complete", unit="tasks", colour="green") as cbar:
-            with tqdm.tqdm(position=1, total=s.tasks_submitted, desc="Tasks  Running", unit="tasks", bar_format="{desc}:   {n} |{bar}| {n}/{total} tasks", colour="blue") as rbar:
-                with tqdm.tqdm(position=0, desc="TaskVine", bar_format="{desc}", colour="yellow") as wbar:
+        wtext = Text("Using Workers  ")
+        progress = Progress( TextColumn("{task.description}"), BarColumn(),MofNCompleteColumn(),TimeElapsedColumn(), TimeRemainingColumn())
+        rbar = progress.add_task("Tasks Running",total=s.tasks_submitted)
+        cbar = progress.add_task("Tasks Complete",total=s.tasks_submitted)
+        panel = Panel(Group(wtext,progress),title="TaskVine Manager")
 
-                    while not self.empty():
+        with Live(panel, auto_refresh=False) as live:
+            while not self.empty():
 
-                        # The wait time and status interval should be more
-                        # responsive at the start of the application, then
-                        # back off to avoid expensive calls to vine_stats().
+                # The wait time and status interval should be more
+                # responsive at the start of the application, then
+                # back off to avoid expensive calls to vine_stats().
 
-                        elapsed = time.monotonic() - start_time
-                        if elapsed < 10:
-                            wait_time = 1
-                        elif elapsed < 60:
-                            wait_time = 2
-                        else:
-                            wait_time = 5
-
-                        self._STATS_REFRESH_INTERVAL = wait_time
+                elapsed = time.monotonic() - start_time
+                if elapsed < 10:
+                    wait_time = 1
+                elif elapsed < 60:
+                    wait_time = 2
+                else:
+                    wait_time = 5
+                    
+                self._STATS_REFRESH_INTERVAL = wait_time
                         
-                        task = self.wait(wait_time)
+                task = self.wait(wait_time)
 
-                        # Note that stats are retrieved *after* the task is complete.
-                        # So we add back in the just completed task
-                        # to avoid the confusing display of "one worker, nothing running"
+                if task:
+                    total_tasks_done += 1
+
+                s = self.stats
+
+                t_memory = math.ceil(s.total_memory/1024)
+                t_disk   = math.ceil(s.total_disk/1024)
+
+                wtext.plain = f"Using Workers  {s.workers_connected} workers with {s.total_cores} cores, {s.total_gpus} gpus, {t_memory}GB memory, {t_disk}GB disk"
+
+                progress.update(rbar,completed=(s.tasks_running),total=s.tasks_submitted)
+                progress.update(cbar,completed=(total_tasks_done),total=s.tasks_submitted)
+                live.refresh()
                         
-                        if task and s.tasks_running == 0:
-                            task_just_finished = 1
-                        else:
-                            task_just_finished = 0
+                # Careful: task could be None if nothing completed
+                # in the available timeout given to self.wait(t)
 
-                        s = self.stats
-
-                        t_memory = math.ceil(s.total_memory/1024)
-                        t_disk   = math.ceil(s.total_disk/1024)
-
-                        wbar.set_description(f"TaskVine: {s.workers_connected} workers with {s.total_cores} cores, {s.total_gpus} gpus, {t_memory}GB memory, {t_disk}GB disk total")
-                        wbar.refresh()
-
-                        rbar.n = s.tasks_running + task_just_finished
-                        rbar.total = s.tasks_submitted
-                        rbar.refresh()
-
-                        cbar.n = s.tasks_done
-                        cbar.total = s.tasks_submitted
-                        cbar.refresh()
-
-                        # Careful: task could be None if nothing completed
-                        # in the available timeout given to self.wait(t)
-
-                        if task:
-                            yield task
+                if task:
+                    yield task
 
 ##
     # Should return a dictionary with information for the status display.
