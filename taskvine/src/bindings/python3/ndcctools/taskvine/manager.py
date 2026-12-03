@@ -1388,6 +1388,16 @@ class Manager(object):
     
     def as_completed_pbar( self ):
 
+        try:
+            from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
+            from rich.panel import Panel
+            from rich.console import Group
+            from rich.live import Live
+            from rich.text import Text
+        except ImportError:
+            print("Unable to "import rich" for progress bar, falling back to quiet mode...")
+            return self.as_completed_quiet()
+
         wait_time = 1
         start_time = time.monotonic()
 
@@ -1398,12 +1408,6 @@ class Manager(object):
         # Track tasks done independently to make it responsive.
         total_tasks_done = s.tasks_done
 
-        from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
-        from rich.panel import Panel
-        from rich.console import Group
-        from rich.live import Live
-        from rich.text import Text
-        
         wtext = Text("Using Workers  ")
         progress = Progress( TextColumn("{task.description}"), BarColumn(),MofNCompleteColumn(),TimeElapsedColumn(), TimeRemainingColumn())
         rbar = progress.add_task("Tasks Running",total=s.tasks_submitted)
