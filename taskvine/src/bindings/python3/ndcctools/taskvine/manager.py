@@ -168,9 +168,12 @@ class Manager(object):
                 raise Exception(msg)
 
             if shortname:
-                username = getpass.getuser()
-                random = secrets.token_hex(4)
-                name = f"{shortname}-{username}-{random}"
+                try:
+                    username = getpass.getuser()
+                except Exception:
+                    # e.g. containers whose uid has no passwd entry
+                    username = str(os.getuid())
+                name = f"{shortname}-{username}-{secrets.token_hex(4)}"
 
             if name:
                 cvine.vine_set_name(self._taskvine, name)
