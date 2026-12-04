@@ -1140,8 +1140,7 @@ static void mainloop( struct batch_queue *queue )
 
 		if(using_catalog) {
 			managers_list = vine_catalog_query(catalog_host,-1,project_regex);
-		}
-		else {
+		} else {
 			managers_list = do_direct_query(manager_host,manager_port);
 		}
 
@@ -1290,8 +1289,6 @@ static void mainloop( struct batch_queue *queue )
 				} else {
 					// it may have been a job from a previous run.
 				}
-			} else {
-				break;
 			}
 		}
 
