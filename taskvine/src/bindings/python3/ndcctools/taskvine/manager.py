@@ -75,7 +75,6 @@ class Manager(object):
     #
     # @param self       Reference to the current manager object.
     # @param port       The port number to listen on. If zero, then a random port is chosen. A range of possible ports (low, hight) can be also specified instead of a single integer. Default is 9123
-    # @param shortname  A short project name which will be appended with a username and random string.
     # @param name       A complete project name to use without modification.
     # @param shutdown   Automatically shutdown workers when manager is finished. Disabled by default.
     # @param run_info_path      Directory to archive workflow log directories, it is the upper level directory to run_info_template. If None, defaults to "vine-run-info"
@@ -86,11 +85,11 @@ class Manager(object):
     # @param init_fn    Function applied to the newly created manager at initialization.
     # @param status_display_interval Number of seconds between updates to the jupyter status display. None, or less than 1 disables it.
     # @param prometheus_port If given, serve Prometheus metrics on that port.
+    # @param shortname  A short project name, expanded to {shortname}-{username}-{random}. Cannot be combined with name.
     #
     # @see vine_create    - For more information about environmental variables that affect the behavior this method.
     def __init__(self,
                  port=cvine.VINE_DEFAULT_PORT,
-                 shortname=None,
                  name=None,
                  shutdown=False,
                  run_info_path="vine-run-info",
@@ -99,7 +98,8 @@ class Manager(object):
                  ssl=None,
                  init_fn=None,
                  status_display_interval=None,
-                 prometheus_port=None):
+                 prometheus_port=None,
+                 shortname=None):
         self._shutdown = shutdown
         self._taskvine = None
         self._stats = None
@@ -123,6 +123,9 @@ class Manager(object):
         self._prometheus_registry = None
         # The custom StatusCollector registered with Prometheus, or None if not initialized
         self._prometheus_collector = None
+
+        if shortname and name:
+            raise ValueError("Only one of shortname or name may be given.")
 
         if staging_path:
             self._staging_explicit = os.path.join(staging_path, "vine-staging")
