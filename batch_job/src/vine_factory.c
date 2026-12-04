@@ -1129,7 +1129,7 @@ static void mainloop( struct batch_queue *queue )
 
 	int64_t factory_timeout_start = time(0);
 
-	while(!abort_flag) {
+	do {
 		if(config_file && !read_config_file(config_file)) {
 			debug(D_NOTICE, "Error re-reading '%s'. Using previous values.", config_file);
 		} else {
@@ -1298,7 +1298,8 @@ static void mainloop( struct batch_queue *queue )
 
 		delete_projects_list(managers_list);
 		delete_projects_list(foremen_list);
-	}
+
+	} while(!abort_flag);
 
 	printf("removing %d workers...\n",itable_size(job_table));
 	remove_and_wait_all_workers(queue,job_table);
