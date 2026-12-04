@@ -21,11 +21,12 @@ prepare()
 
 run()
 {
-	${CCTOOLS_PYTHON_TEST_EXEC} vine_hello.py
+	${CCTOOLS_PYTHON_TEST_EXEC} vine_hello.py 10
 }
 
 clean()
 {
+	rm -rf vine-run-info
 	exit 0
 }
 

@@ -1398,7 +1398,7 @@ class Manager(object):
                 yield task
 
     def _as_completed_pbar(self):
-        from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
+        from rich.progress import Progress, ProgressColumn, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
         from rich.panel import Panel
         from rich.console import Group
         from rich.live import Live
@@ -1408,7 +1408,6 @@ class Manager(object):
         max_refresh_rate = 3
 
         start_time = time.monotonic()
-        last_refresh = 0
 
         # Count progress relative to this call, from the python-side task tables,
         # so that cached results and tasks submitted while iterating are included.
@@ -1417,27 +1416,41 @@ class Manager(object):
         # Force a refresh here to get initial accurate worker count
         self._refresh_stats()
 
-        # The running count goes up and down, so an estimate for it is meaningless.
-        class EtaColumn(TimeRemainingColumn):
-            def render(self, task):
-                return super().render(task) if task.fields.get("eta", True) else Text("")
+        # The running count goes up and down, so elapsed/ETA columns for it are meaningless.
+        class TaskTimeColumn(ProgressColumn):
+            def __init__(self, column):
+                super().__init__(table_column=column.get_table_column())
+                self._column = column
 
-        wtext = Text("Using Workers  ")
-        progress = Progress(TextColumn("{task.description}"), BarColumn(), MofNCompleteColumn(), TimeElapsedColumn(), EtaColumn())
-        rbar = progress.add_task("Tasks Running", eta=False)
+            def render(self, task):
+                return self._column.render(task) if task.fields.get("show_time", True) else Text("")
+
+        wtext = Text("")
+        progress = Progress(
+            TextColumn("{task.description}"),
+            BarColumn(),
+            MofNCompleteColumn(),
+            TaskTimeColumn(TimeElapsedColumn()),
+            TaskTimeColumn(TimeRemainingColumn()),
+        )
+        rbar = progress.add_task("Tasks Running", show_time=False)
         cbar = progress.add_task("Tasks Complete")
         panel = Panel(Group(wtext, progress), title="TaskVine Manager")
 
-        def update_display():
+        def populate_display():
             s = self.stats
             t_memory = math.ceil(s.total_memory / 1024)
             t_disk = math.ceil(s.total_disk / 1024)
             wtext.plain = f"Using Workers  {s.workers_connected} workers with {s.total_cores} cores, {s.total_gpus} gpus, {t_memory}GB memory, {t_disk}GB disk"
 
-            total = done + len(self._task_table) + len(self._cached_queue)
-            progress.update(rbar, completed=min(s.tasks_running, total), total=total)
+            remaining = len(self._task_table)
+            total = done + remaining + len(self._cached_queue)
+            progress.update(rbar, completed=min(s.tasks_running, remaining), total=total)
             progress.update(cbar, completed=done, total=total)
-            live.refresh()
+
+        # Populate the panel before Live enters so the first frame has accurate counts.
+        populate_display()
+        last_refresh = start_time
 
         try:
             with Live(panel, auto_refresh=False) as live:
@@ -1466,14 +1479,16 @@ class Manager(object):
                     now = time.monotonic()
                     if now - last_refresh >= 1 / max_refresh_rate:
                         last_refresh = now
-                        update_display()
+                        populate_display()
+                        live.refresh()
 
                     if task:
                         yield task
 
                 # Final accurate frame once everything has completed.
                 self._refresh_stats()
-                update_display()
+                populate_display()
+                live.refresh()
         finally:
             # Restore the class default refresh interval.
             self.__dict__.pop("_STATS_REFRESH_INTERVAL", None)

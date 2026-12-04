@@ -6,6 +6,8 @@
 import sys
 import ndcctools.taskvine as vine
 
+ntasks = int(sys.argv[1]) if len(sys.argv) > 1 else 100
+
 # The shortname gives a unique project name, which is advertised to the catalog server.
 manager = vine.Manager(port=0, shortname="quickstart")
 print(f"TaskVine manager {manager.name} listening on port {manager.port}")
@@ -14,8 +16,8 @@ factory = vine.Factory(manager=manager, batch_type="local", workers=1)
 print(f"TaskVine factory starting {factory.min_workers} worker(s) on {factory.batch_type} system")
 
 with factory:
-    print("Submitting tasks...")
-    for value in range(0, 100):
+    print(f"Submitting {ntasks} tasks...")
+    for value in range(0, ntasks):
         task = vine.Task(f"sleep 1; echo Hello TaskVine {value} at $(date +%T)")
         task.set_cores(1)
         manager.submit(task)
@@ -23,14 +25,15 @@ with factory:
     print("Running tasks...")
     successful = 0
     for task in manager.as_completed(pbar=True):
+        output = (task.output or "").rstrip("\n")
         if task.successful():
             successful += 1
-            print(f"Task {task.id} success output: {task.output}", end="")
+            print(f"Task {task.id} success output: {output}")
         elif task.completed():
-            print(f"Task {task.id} failed exit_code: {task.exit_code} output: {task.output}", end="")
+            print(f"Task {task.id} failed exit_code: {task.exit_code} output: {output}")
         else:
             print(f"Task {task.id} incomplete: {task.result}")
 
-    print(f"All tasks complete: {successful} of 100 successful.")
+    print(f"All tasks complete: {successful} of {ntasks} successful.")
 
-sys.exit(0 if successful == 100 else 1)
+sys.exit(0 if successful == ntasks else 1)
