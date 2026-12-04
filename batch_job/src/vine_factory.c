@@ -224,15 +224,14 @@ static int worker_kill_timeout = 30;
 
 /*
 In a signal handler, only a limited number of functions are safe to
-invoke, so we construct a string and emit it with a low-level write.
+invoke, so we declare a static string and emit it with a low-level write.
 */
 
 static void handle_abort( int sig )
 {
-	char *msg = string_format("received signal(%d), shutting down workers...\n", sig);
+	const char *msg = "received abort signal, shutting down workers...\n";
 	write(1,msg,strlen(msg));
 	abort_flag = 1;
-	free(msg);
 }
 
 static void ignore_signal( int sig )
