@@ -1391,80 +1391,94 @@ class Manager(object):
                 print("TaskVine: unable to \"import rich\", proceeding without progress bar...", file=sys.stderr)
         return self._as_completed_quiet()
 
-    def as_completed_quiet(self):
+    def _as_completed_quiet(self):
         while not self.empty():
             task = self.wait(30)
             if task:
                 yield task
 
-    # Return submitted tasks as they complete.
-    # Display some nice progress bars along the way.
-    # Returns a generator of completed tasks.
-
-    def as_completed_pbar(self):
+    def _as_completed_pbar(self):
         from rich.progress import Progress, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
         from rich.panel import Panel
         from rich.console import Group
         from rich.live import Live
         from rich.text import Text
 
-        wait_time = 1
+        # Maximum display refreshes per second.
+        max_refresh_rate = 3
+
         start_time = time.monotonic()
+        last_refresh = 0
 
-        # Force a refresh here to get initial accurate count
+        # Count progress relative to this call, from the python-side task tables,
+        # so that cached results and tasks submitted while iterating are included.
+        done = 0
+
+        # Force a refresh here to get initial accurate worker count
         self._refresh_stats()
-        s = self.stats
 
-        # Show progress bar relative to values at start.
-        start_tasks_done = s.tasks_done
-        current_tasks_done = s.tasks_done
+        # The running count goes up and down, so an estimate for it is meaningless.
+        class EtaColumn(TimeRemainingColumn):
+            def render(self, task):
+                return super().render(task) if task.fields.get("eta", True) else Text("")
 
         wtext = Text("Using Workers  ")
-        progress = Progress(TextColumn("{task.description}"), BarColumn(), MofNCompleteColumn(), TimeElapsedColumn(), TimeRemainingColumn())
-        rbar = progress.add_task("Tasks Running", total=s.tasks_submitted)
-        cbar = progress.add_task("Tasks Complete", total=s.tasks_submitted)
+        progress = Progress(TextColumn("{task.description}"), BarColumn(), MofNCompleteColumn(), TimeElapsedColumn(), EtaColumn())
+        rbar = progress.add_task("Tasks Running", eta=False)
+        cbar = progress.add_task("Tasks Complete")
         panel = Panel(Group(wtext, progress), title="TaskVine Manager")
 
-        with Live(panel, auto_refresh=False) as live:
-            while not self.empty():
+        def update_display():
+            s = self.stats
+            t_memory = math.ceil(s.total_memory / 1024)
+            t_disk = math.ceil(s.total_disk / 1024)
+            wtext.plain = f"Using Workers  {s.workers_connected} workers with {s.total_cores} cores, {s.total_gpus} gpus, {t_memory}GB memory, {t_disk}GB disk"
 
-                # The wait time and status interval should be more
-                # responsive at the start of the application, then
-                # back off to avoid expensive calls to vine_stats().
+            total = done + len(self._task_table) + len(self._cached_queue)
+            progress.update(rbar, completed=min(s.tasks_running, total), total=total)
+            progress.update(cbar, completed=done, total=total)
+            live.refresh()
 
-                elapsed = time.monotonic() - start_time
-                if elapsed < 10:
-                    wait_time = 1
-                elif elapsed < 60:
-                    wait_time = 2
-                else:
-                    wait_time = 5
+        try:
+            with Live(panel, auto_refresh=False) as live:
+                while not self.empty():
 
-                self._STATS_REFRESH_INTERVAL = wait_time
+                    # The wait time and status interval should be more
+                    # responsive at the start of the application, then
+                    # back off to avoid expensive calls to vine_stats().
 
-                task = self.wait(wait_time)
+                    elapsed = time.monotonic() - start_time
+                    if elapsed < 10:
+                        wait_time = 1
+                    elif elapsed < 60:
+                        wait_time = 2
+                    else:
+                        wait_time = 5
 
-                if task:
-                    current_tasks_done += 1
+                    self._STATS_REFRESH_INTERVAL = wait_time
 
-                s = self.stats
+                    # Careful: task could be None if nothing completed
+                    # in the available timeout given to self.wait(t)
+                    task = self.wait(wait_time)
+                    if task:
+                        done += 1
 
-                t_memory = math.ceil(s.total_memory / 1024)
-                t_disk = math.ceil(s.total_disk / 1024)
+                    now = time.monotonic()
+                    if now - last_refresh >= 1 / max_refresh_rate:
+                        last_refresh = now
+                        update_display()
 
-                wtext.plain = f"Using Workers  {s.workers_connected} workers with {s.total_cores} cores, {s.total_gpus} gpus, {t_memory}GB memory, {t_disk}GB disk"
+                    if task:
+                        yield task
 
-                progress.update(rbar, completed=(s.tasks_running), total=s.tasks_submitted)
-                progress.update(cbar, completed=(current_tasks_done - start_tasks_done), total=s.tasks_submitted - start_tasks_done)
-                live.refresh()
+                # Final accurate frame once everything has completed.
+                self._refresh_stats()
+                update_display()
+        finally:
+            # Restore the class default refresh interval.
+            self.__dict__.pop("_STATS_REFRESH_INTERVAL", None)
 
-                # Careful: task could be None if nothing completed
-                # in the available timeout given to self.wait(t)
-
-                if task:
-                    yield task
-
-##
+    ##
     # Should return a dictionary with information for the status display.
     # This method is meant to be overriden by custom applications.
     #
