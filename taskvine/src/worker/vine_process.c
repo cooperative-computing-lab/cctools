@@ -578,6 +578,15 @@ void vine_process_kill(struct vine_process *p)
 		debug(D_VINE, "task %d is already complete", p->task->task_id);
 		return;
 	} else {
+		// make sure a second has passed since child process was created to avoid sending a signal
+		// before it has been fully initialized. Else, the signal sent to that process may get lost.
+		timestamp_t elapsed_time_execution_start = timestamp_get() - p->execution_start;
+
+		if (elapsed_time_execution_start / 1000000 < 1) {
+			debug(D_VINE, "brief delay to ensure clean kill of short process...");
+			sleep(1);
+		}
+		
 		debug(D_VINE, "terminating task %d pid %d", p->task->task_id, p->pid);
 
 		// Send signal to process group of child which is denoted by -ve value of child pid.
