@@ -1376,22 +1376,20 @@ class Manager(object):
             return task
         return None
 
+    ##
     # Return submitted tasks as they complete.
     # Show a progress bar if pbar is True
     # Returns a generator of completed tasks.
-
+    # @param self       Reference to the current manager object.
+    # @param pbar       If True, show a progress bar (requires the rich module).
+    # @return A generator of completed tasks.
     def as_completed(self, pbar=False):
         if pbar:
             if rich_available:
-                return self.as_completed_pbar()
+                return self._as_completed_pbar()
             else:
-                print("TaskVine: unable to \"import rich\", proceeding without progress bar...")
-                return self.as_completed_quiet()
-        else:
-            return self.as_completed_quiet()
-
-    # Return submitted tasks as they complete. (quietly)
-    # Returns a generator of completed tasks.
+                print("TaskVine: unable to \"import rich\", proceeding without progress bar...", file=sys.stderr)
+        return self._as_completed_quiet()
 
     def as_completed_quiet(self):
         while not self.empty():
