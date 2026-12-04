@@ -224,15 +224,14 @@ static int worker_kill_timeout = 30;
 
 /*
 In a signal handler, only a limited number of functions are safe to
-invoke, so we construct a string and emit it with a low-level write.
+invoke, so we declare a static string and emit it with a low-level write.
 */
 
 static void handle_abort( int sig )
 {
-	char *msg = string_format("received signal(%d), shutting down workers...\n", sig);
+	const char *msg = "received abort signal, shutting down workers...\n";
 	write(1,msg,strlen(msg));
 	abort_flag = 1;
-	free(msg);
 }
 
 static void ignore_signal( int sig )
@@ -1129,13 +1128,7 @@ static void mainloop( struct batch_queue *queue )
 
 	int64_t factory_timeout_start = time(0);
 
-	while(!abort_flag) {
-		if (initial_ppid != 0 && getppid() != initial_ppid) {
-			printf("parent process exited, shutting down\n");
-			abort_flag = 1;
-			break;
-		}
-
+	do {
 		if(config_file && !read_config_file(config_file)) {
 			debug(D_NOTICE, "Error re-reading '%s'. Using previous values.", config_file);
 		} else {
@@ -1147,8 +1140,7 @@ static void mainloop( struct batch_queue *queue )
 
 		if(using_catalog) {
 			managers_list = vine_catalog_query(catalog_host,-1,project_regex);
-		}
-		else {
+		} else {
 			managers_list = do_direct_query(manager_host,manager_port);
 		}
 
@@ -1262,13 +1254,33 @@ static void mainloop( struct batch_queue *queue )
 			debug(D_VINE,"target number of workers is reached.");
 		}
 
-		debug(D_VINE,"checking for exited workers...");
-		time_t stoptime = time(0)+5;
+		debug(D_VINE,"waiting for factory period %ds...",factory_period);
 
-		while(1) {
+		/*
+		During the delay period, check for completed jobs and abort
+		conditions at 1s intervals in order to remain reasonably
+		responsive to the end user.  But wait for the next trip
+		around the main loop to make any configuration changes.
+		*/
+
+		time_t stoptime = time(0) + factory_period;
+		while(time(0) < stoptime) {
+			/* Abort flag could be set by signal handler. */
+			if(abort_flag) {
+				break;
+			}
+
+			/* If parent process disappeared, also shut down. */
+			if (initial_ppid != 0 && getppid() != initial_ppid) {
+				printf("parent process exited, shutting down\n");
+				abort_flag = 1;
+				break;
+			}
+
+			/* Wait one second at a time for completed worker jobs. */
 			struct batch_job_info info;
 			batch_queue_id_t jobid;
-			jobid = batch_queue_wait_timeout(queue,&info,stoptime);
+			jobid = batch_queue_wait_timeout(queue,&info,time(0)+1);
 			if(jobid>0) {
 				if(itable_lookup(job_table,jobid)) {
 					itable_remove(job_table,jobid);
@@ -1277,24 +1289,13 @@ static void mainloop( struct batch_queue *queue )
 				} else {
 					// it may have been a job from a previous run.
 				}
-			} else {
-				break;
 			}
 		}
 
 		delete_projects_list(managers_list);
 		delete_projects_list(foremen_list);
-		
-		/* Now delay for the factory period */
-		/* Sleep 1s at a time to re-evaluate the abort flag */
-		stoptime = time(0) + factory_period;
-		while(time(0) < stoptime) {
-			if(abort_flag) {
-				break;
-			}
-			sleep(1);
-		}
-	}
+
+	} while(!abort_flag);
 
 	printf("removing %d workers...\n",itable_size(job_table));
 	remove_and_wait_all_workers(queue,job_table);
