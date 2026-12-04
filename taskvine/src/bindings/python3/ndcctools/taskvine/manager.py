@@ -46,6 +46,14 @@ import sys
 import tempfile
 import time
 import uuid
+import getpass
+import secrets
+
+try:
+    import rich # noqa F401
+    rich_available = True
+except ImportError:
+    rich_available = False
 
 
 ##
@@ -67,7 +75,7 @@ class Manager(object):
     #
     # @param self       Reference to the current manager object.
     # @param port       The port number to listen on. If zero, then a random port is chosen. A range of possible ports (low, hight) can be also specified instead of a single integer. Default is 9123
-    # @param name       The project name to use.
+    # @param name       A complete project name to use without modification.
     # @param shutdown   Automatically shutdown workers when manager is finished. Disabled by default.
     # @param run_info_path      Directory to archive workflow log directories, it is the upper level directory to run_info_template. If None, defaults to "vine-run-info"
     # @param run_info_template  See run_info_path. If None, defaults by a %Y-%m-%dT%H%M%S format.
@@ -77,6 +85,7 @@ class Manager(object):
     # @param init_fn    Function applied to the newly created manager at initialization.
     # @param status_display_interval Number of seconds between updates to the jupyter status display. None, or less than 1 disables it.
     # @param prometheus_port If given, serve Prometheus metrics on that port.
+    # @param shortname  A short project name, expanded to {shortname}-{username}-{random}. Cannot be combined with name.
     #
     # @see vine_create    - For more information about environmental variables that affect the behavior this method.
     def __init__(self,
@@ -89,7 +98,8 @@ class Manager(object):
                  ssl=None,
                  init_fn=None,
                  status_display_interval=None,
-                 prometheus_port=None):
+                 prometheus_port=None,
+                 shortname=None):
         self._shutdown = shutdown
         self._taskvine = None
         self._stats = None
@@ -113,6 +123,9 @@ class Manager(object):
         self._prometheus_registry = None
         # The custom StatusCollector registered with Prometheus, or None if not initialized
         self._prometheus_collector = None
+
+        if shortname and name:
+            raise ValueError("Only one of shortname or name may be given.")
 
         if staging_path:
             self._staging_explicit = os.path.join(staging_path, "vine-staging")
@@ -154,6 +167,14 @@ class Manager(object):
 
                 raise Exception(msg)
 
+            if shortname:
+                try:
+                    username = getpass.getuser()
+                except Exception:
+                    # e.g. containers whose uid has no passwd entry
+                    username = str(os.getuid())
+                name = f"{shortname}-{username}-{secrets.token_hex(4)}"
+
             if name:
                 cvine.vine_set_name(self._taskvine, name)
 
@@ -169,7 +190,6 @@ class Manager(object):
                 sys.stderr.write("Something went wrong with the custom initialization function.")
                 raise
             self._refresh_stats()
-            self._stats_updated_at = time.monotonic()
             self._update_status_display()
 
             if self.prometheus_port is not None:
@@ -288,13 +308,13 @@ class Manager(object):
         cvine.vine_get_stats(self._taskvine, self._stats)
         for category, stats in self._stats_category.items():
             cvine.vine_get_stats_category(self._taskvine, category, stats)
+        self._stats_updated_at = time.monotonic()
 
     def _update_stats_if_due(self):
         now = time.monotonic()
         if (self._stats_updated_at is None
                 or now - self._stats_updated_at >= self._STATS_REFRESH_INTERVAL):
             self._refresh_stats()
-            self._stats_updated_at = now
 
     def __enter__(self):
         return self
@@ -1357,6 +1377,123 @@ class Manager(object):
         return None
 
     ##
+    # Return submitted tasks as they complete.
+    # Show a progress bar if pbar is True
+    # Returns a generator of completed tasks.
+    # @param self       Reference to the current manager object.
+    # @param pbar       If True, show a progress bar (requires the rich module).
+    # @return A generator of completed tasks.
+    def as_completed(self, pbar=False):
+        if pbar:
+            if rich_available:
+                return self._as_completed_pbar()
+            else:
+                print("TaskVine: unable to \"import rich\", proceeding without progress bar...", file=sys.stderr)
+        return self._as_completed_quiet()
+
+    def _as_completed_quiet(self):
+        while not self.empty():
+            task = self.wait(30)
+            if task:
+                yield task
+
+    def _as_completed_pbar(self):
+        from rich.progress import Progress, ProgressColumn, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
+        from rich.panel import Panel
+        from rich.console import Group
+        from rich.live import Live
+        from rich.text import Text
+
+        # Maximum display refreshes per second.
+        max_refresh_rate = 3
+
+        start_time = time.monotonic()
+
+        # Count progress relative to this call, from the python-side task tables,
+        # so that cached results and tasks submitted while iterating are included.
+        done = 0
+
+        # Force a refresh here to get initial accurate worker count
+        self._refresh_stats()
+
+        # The running count goes up and down, so elapsed/ETA columns for it are meaningless.
+        class TaskTimeColumn(ProgressColumn):
+            def __init__(self, column):
+                super().__init__(table_column=column.get_table_column())
+                self._column = column
+
+            def render(self, task):
+                return self._column.render(task) if task.fields.get("show_time", True) else Text("")
+
+        wtext = Text("")
+        progress = Progress(
+            TextColumn("{task.description}"),
+            BarColumn(),
+            MofNCompleteColumn(),
+            TaskTimeColumn(TimeElapsedColumn()),
+            TaskTimeColumn(TimeRemainingColumn()),
+        )
+        rbar = progress.add_task("Tasks Running", show_time=False)
+        cbar = progress.add_task("Tasks Complete")
+        panel = Panel(Group(wtext, progress), title="TaskVine Manager")
+
+        def populate_display():
+            s = self.stats
+            t_memory = math.ceil(s.total_memory / 1024)
+            t_disk = math.ceil(s.total_disk / 1024)
+            wtext.plain = f"Using Workers  {s.workers_connected} workers with {s.total_cores} cores, {s.total_gpus} gpus, {t_memory}GB memory, {t_disk}GB disk"
+
+            remaining = len(self._task_table)
+            total = done + remaining + len(self._cached_queue)
+            progress.update(rbar, completed=min(s.tasks_running, remaining), total=total)
+            progress.update(cbar, completed=done, total=total)
+
+        # Populate the panel before Live enters so the first frame has accurate counts.
+        populate_display()
+        last_refresh = start_time
+
+        try:
+            with Live(panel, auto_refresh=False) as live:
+                while not self.empty():
+
+                    # The wait time and status interval should be more
+                    # responsive at the start of the application, then
+                    # back off to avoid expensive calls to vine_stats().
+
+                    elapsed = time.monotonic() - start_time
+                    if elapsed < 10:
+                        wait_time = 1
+                    elif elapsed < 60:
+                        wait_time = 2
+                    else:
+                        wait_time = 5
+
+                    self._STATS_REFRESH_INTERVAL = wait_time
+
+                    # Careful: task could be None if nothing completed
+                    # in the available timeout given to self.wait(t)
+                    task = self.wait(wait_time)
+                    if task:
+                        done += 1
+
+                    now = time.monotonic()
+                    if now - last_refresh >= 1 / max_refresh_rate:
+                        last_refresh = now
+                        populate_display()
+                        live.refresh()
+
+                    if task:
+                        yield task
+
+                # Final accurate frame once everything has completed.
+                self._refresh_stats()
+                populate_display()
+                live.refresh()
+        finally:
+            # Restore the class default refresh interval.
+            self.__dict__.pop("_STATS_REFRESH_INTERVAL", None)
+
+    ##
     # Should return a dictionary with information for the status display.
     # This method is meant to be overriden by custom applications.
     #
@@ -2100,7 +2237,7 @@ class Factory(object):
     # One of `manager_name`, `manager_host_port`, or `manager` should be specified.
     # If factory_binary or worker_binary is not
     # specified, $PATH will be searched.
-    def __init__(self, batch_type="local", manager=None, manager_host_port=None, manager_name=None, factory_binary=None, worker_binary=None, log_file=os.devnull):
+    def __init__(self, batch_type="local", manager=None, manager_host_port=None, manager_name=None, factory_binary=None, worker_binary=None, log_file=os.devnull, workers=None, **options):
         self._config_file = None
         self._factory_proc = None
         self._log_file = log_file
@@ -2115,12 +2252,23 @@ class Factory(object):
         self._factory_binary = self._find_exe(factory_binary, "vine_factory")
 
         self._opts["scratch-dir"] = None
+
+        # Handle common case of a fixed number of workers.
+        if workers:
+            self._opts["min-workers"] = self._opts["max-workers"] = workers
+
         if manager:
             # we really would want to use the staging path of the manager, but
             # since the manager may cleanup before the factory terminates,
             # we need to use some other directory.
             self._opts["scratch-dir"] = os.path.dirname(manager.staging_directory)
             pathlib.Path.mkdir(pathlib.Path(self._opts["scratch-dir"]), exist_ok=True, parents=True)
+
+        # Translate remaining kwargs verbatim into command-line arguments.
+        for name, value in options.items():
+            if name.replace("_", "-") not in self._command_line_options:
+                raise TypeError(f"Unexpected Factory option: {name!r}")
+            setattr(self, name, value)
 
     def _set_manager(self, batch_type, manager, manager_host_port, manager_name):
         if manager:
