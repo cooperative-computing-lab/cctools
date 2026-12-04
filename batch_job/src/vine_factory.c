@@ -1130,12 +1130,6 @@ static void mainloop( struct batch_queue *queue )
 	int64_t factory_timeout_start = time(0);
 
 	while(!abort_flag) {
-		if (initial_ppid != 0 && getppid() != initial_ppid) {
-			printf("parent process exited, shutting down\n");
-			abort_flag = 1;
-			break;
-		}
-
 		if(config_file && !read_config_file(config_file)) {
 			debug(D_NOTICE, "Error re-reading '%s'. Using previous values.", config_file);
 		} else {
@@ -1262,13 +1256,33 @@ static void mainloop( struct batch_queue *queue )
 			debug(D_VINE,"target number of workers is reached.");
 		}
 
-		debug(D_VINE,"checking for exited workers...");
-		time_t stoptime = time(0)+5;
+		debug(D_VINE,"waiting for factory period %ds...",factory_period);
 
-		while(1) {
+		/*
+		During the delay period, check for completed jobs and abort
+		conditions at 1s intervals in order to remain reasonably
+		responsive to the end user.  But wait for the next trip
+		around the main loop to make any configuration changes.
+		*/
+
+		time_t stoptime = time(0) + factory_period;
+		while(time(0) < stoptime) {
+			/* Abort flag could be set by signal handler. */
+			if(abort_flag) {
+				break;
+			}
+
+			/* If parent process disappeared, also shut down. */
+			if (initial_ppid != 0 && getppid() != initial_ppid) {
+				printf("parent process exited, shutting down\n");
+				abort_flag = 1;
+				break;
+			}
+
+			/* Wait one second at a time for completed worker jobs. */
 			struct batch_job_info info;
 			batch_queue_id_t jobid;
-			jobid = batch_queue_wait_timeout(queue,&info,stoptime);
+			jobid = batch_queue_wait_timeout(queue,&info,time(0)+1);
 			if(jobid>0) {
 				if(itable_lookup(job_table,jobid)) {
 					itable_remove(job_table,jobid);
@@ -1284,16 +1298,6 @@ static void mainloop( struct batch_queue *queue )
 
 		delete_projects_list(managers_list);
 		delete_projects_list(foremen_list);
-		
-		/* Now delay for the factory period */
-		/* Sleep 1s at a time to re-evaluate the abort flag */
-		stoptime = time(0) + factory_period;
-		while(time(0) < stoptime) {
-			if(abort_flag) {
-				break;
-			}
-			sleep(1);
-		}
 	}
 
 	printf("removing %d workers...\n",itable_size(job_table));
