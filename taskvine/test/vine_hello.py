@@ -8,8 +8,7 @@ import ndcctools.taskvine as vine
 
 ntasks = int(sys.argv[1]) if len(sys.argv) > 1 else 100
 
-# The shortname gives a unique project name, which is advertised to the catalog server.
-manager = vine.Manager(port=0, shortname="quickstart")
+manager = vine.Manager(port=0)
 print(f"TaskVine manager {manager.name} listening on port {manager.port}")
 
 factory = vine.Factory(manager=manager, batch_type="local", workers=1)
