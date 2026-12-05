@@ -586,7 +586,7 @@ void vine_process_kill(struct vine_process *p)
 			debug(D_VINE, "brief delay to ensure clean kill of short process...");
 			sleep(1);
 		}
-		
+
 		debug(D_VINE, "terminating task %d pid %d", p->task->task_id, p->pid);
 
 		// Send signal to process group of child which is denoted by -ve value of child pid.
