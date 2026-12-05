@@ -863,6 +863,7 @@ static int handle_completed_tasks(struct link *manager)
 			fp = itable_lookup(procs_table, done_task_id);
 			if (fp) {
 				fp->exit_code = done_exit_code;
+				fp->state = VINE_PROCESS_STATE_COMPLETE;
 				reap_process(fp, manager);
 			}
 		}

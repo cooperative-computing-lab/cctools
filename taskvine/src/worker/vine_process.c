@@ -88,6 +88,7 @@ struct vine_process *vine_process_create(struct vine_task *task, vine_process_ty
 
 	p->task = task;
 	p->type = type;
+	p->state = VINE_PROCESS_STATE_INITIAL;
 
 	/* Invalid pid indicating that this process has not yet started. */
 	p->pid = 0;
@@ -223,8 +224,10 @@ static void set_resources_vars(struct vine_process *p)
 After a process exit has been observed, record the completion in the process structure.
 */
 
-static void vine_process_complete(struct vine_process *p, int status)
+static void vine_process_mark_complete(struct vine_process *p, int status)
 {
+	p->state = VINE_PROCESS_STATE_COMPLETE;
+
 	if (!WIFEXITED(status)) {
 		p->exit_code = WTERMSIG(status);
 		debug(D_VINE, "task %d (pid %d) exited abnormally with signal %d", p->task->task_id, p->pid, p->exit_code);
@@ -268,6 +271,7 @@ int vine_process_invoke_function(struct vine_process *p)
 		debug(D_VINE, "failed to communicate with library '%s' task %d", p->task->needs_library, p->library_process->pid);
 		return 0;
 	} else {
+		p->state = VINE_PROCESS_STATE_RUNNING;
 		debug(D_VINE,
 				"started task %d as function call '%s' to library '%s' task %d",
 				p->task->task_id,
@@ -351,6 +355,8 @@ int vine_process_execute(struct vine_process *p)
 		close(stdin_fd);
 		close(stdout_fd);
 
+		p->state = VINE_PROCESS_STATE_RUNNING;
+
 		return 1;
 
 	} else if (p->pid < 0) {
@@ -364,6 +370,8 @@ int vine_process_execute(struct vine_process *p)
 		close(stdin_fd);
 		close(stdout_fd);
 		close(stderr_fd);
+
+		p->state = VINE_PROCESS_STATE_COMPLETE;
 
 		return 0;
 
@@ -441,13 +449,16 @@ Returns true if complete, false otherwise.
 
 int vine_process_is_complete(struct vine_process *p)
 {
-	/* A function call doesn't have a Unix process to check. */
-	if (p->type == VINE_PROCESS_TYPE_FUNCTION) {
+	if (p->state == VINE_PROCESS_STATE_INITIAL) {
 		return 0;
 	}
 
-	/* Invalid pid means the process was never started. */
-	if (p->pid == 0) {
+	if (p->state == VINE_PROCESS_STATE_COMPLETE) {
+		return 1;
+	}
+
+	/* A running function call doesn't have a Unix process to check. */
+	if (p->type == VINE_PROCESS_TYPE_FUNCTION) {
 		return 0;
 	}
 
@@ -455,7 +466,7 @@ int vine_process_is_complete(struct vine_process *p)
 	int status;
 	int result = wait4(p->pid, &status, WNOHANG, &p->rusage);
 	if (result == p->pid) {
-		vine_process_complete(p, status);
+		vine_process_mark_complete(p, status);
 		return 1;
 	} else {
 		return 0;
@@ -469,13 +480,16 @@ Return true if the process was found, false otherwise,
 
 int vine_process_wait(struct vine_process *p)
 {
-	/* A function call cannot be waited for directly. */
-	if (p->type == VINE_PROCESS_TYPE_FUNCTION) {
+	if (p->state == VINE_PROCESS_STATE_INITIAL) {
 		return 0;
 	}
 
-	/* Invalid pid means the process was never started. */
-	if (p->pid == 0) {
+	if (p->state == VINE_PROCESS_STATE_COMPLETE) {
+		return 1;
+	}
+
+	/* A running function call cannot be waited for directly. */
+	if (p->type == VINE_PROCESS_TYPE_FUNCTION) {
 		return 0;
 	}
 
@@ -483,7 +497,7 @@ int vine_process_wait(struct vine_process *p)
 		int status;
 		pid_t pid = waitpid(p->pid, &status, 0);
 		if (pid == p->pid) {
-			vine_process_complete(p, status);
+			vine_process_mark_complete(p, status);
 			return 1;
 		} else if (pid < 0 && errno == EINTR) {
 			continue;
@@ -557,24 +571,30 @@ void vine_process_kill(struct vine_process *p)
 		return;
 	}
 
-	/* If vine_process_executed was never called, p->pid will be invalid. */
-	if (p->pid == 0) {
+	if (p->state == VINE_PROCESS_STATE_INITIAL) {
 		debug(D_VINE, "task %d was never started", p->task->task_id);
 		return;
+	} else if (p->state == VINE_PROCESS_STATE_COMPLETE) {
+		debug(D_VINE, "task %d is already complete", p->task->task_id);
+		return;
+	} else {
+		// make sure a second has passed since child process was created to avoid sending a signal
+		// before it has been fully initialized. Else, the signal sent to that process may get lost.
+		timestamp_t elapsed_time_execution_start = timestamp_get() - p->execution_start;
+
+		if (elapsed_time_execution_start / 1000000 < 1) {
+			debug(D_VINE, "brief delay to ensure clean kill of short process...");
+			sleep(1);
+		}
+
+		debug(D_VINE, "terminating task %d pid %d", p->task->task_id, p->pid);
+
+		// Send signal to process group of child which is denoted by -ve value of child pid.
+		// This is done to ensure delivery of signal to processes forked by the child.
+		kill((-1 * p->pid), SIGKILL);
+
+		/* Note that the process is not marked COMPLETE until wait succeeds. */
 	}
-
-	// make sure a few seconds have passed since child process was created to avoid sending a signal
-	// before it has been fully initialized. Else, the signal sent to that process gets lost.
-	timestamp_t elapsed_time_execution_start = timestamp_get() - p->execution_start;
-
-	if (elapsed_time_execution_start / 1000000 < 3)
-		sleep(3 - (elapsed_time_execution_start / 1000000));
-
-	debug(D_VINE, "terminating task %d pid %d", p->task->task_id, p->pid);
-
-	// Send signal to process group of child which is denoted by -ve value of child pid.
-	// This is done to ensure delivery of signal to processes forked by the child.
-	kill((-1 * p->pid), SIGKILL);
 }
 
 /*

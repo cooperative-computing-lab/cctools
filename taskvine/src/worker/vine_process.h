@@ -27,16 +27,24 @@ typedef enum {
 	VINE_PROCESS_TYPE_TRANSFER,  // internal task used to transfer file
 } vine_process_type_t;
 
+typedef enum {
+	VINE_PROCESS_STATE_INITIAL,
+	VINE_PROCESS_STATE_RUNNING,
+	VINE_PROCESS_STATE_COMPLETE
+} vine_process_state_t;
+  
+
 /*
 vine_process is a running instance of a vine_task.
 This object is private to the vine_worker.
 */
 
 struct vine_process {
-	vine_process_type_t type; /* The basic type of the process, */
-	pid_t pid;                /* If running, the Unix process ID. */
-	vine_result_t result;     /* If complete, the TaskVine result. */
-	int exit_code;            /* If successful, the Unix exit code. */
+	vine_process_type_t type;   /* The basic type of the process, */
+	vine_process_state_t state; /* The current run state of the process. */
+	pid_t pid;                  /* If running, the Unix process ID, otherwise 0. */
+	vine_result_t result;       /* If complete, the TaskVine result. */
+	int exit_code;              /* If successful, the Unix exit code. */
 
 	struct rusage rusage;        /* If complete, the resources consumed. */
 	timestamp_t execution_start; /* Start time in microseconds. */
