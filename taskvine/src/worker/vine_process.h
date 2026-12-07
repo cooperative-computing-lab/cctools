@@ -33,10 +33,10 @@ This object is private to the vine_worker.
 */
 
 struct vine_process {
-	vine_process_type_t type; /* The basic type of the process, */
-	pid_t pid;                /* If running, the Unix process ID. */
-	vine_result_t result;     /* If complete, the TaskVine result. */
-	int exit_code;            /* If successful, the Unix exit code. */
+	vine_process_type_t type;   /* The basic type of the process, */
+	pid_t pid;                  /* If running, the Unix process ID, otherwise 0. */
+	vine_result_t result;       /* If complete, the TaskVine result. */
+	int exit_code;              /* If successful, the Unix exit code. */
 
 	struct rusage rusage;        /* If complete, the resources consumed. */
 	timestamp_t execution_start; /* Start time in microseconds. */
@@ -80,9 +80,13 @@ struct vine_process * vine_process_create( struct vine_task *task, vine_process_
 int   vine_process_execute( struct vine_process *p );
 int   vine_process_is_complete( struct vine_process *p );
 int   vine_process_wait( struct vine_process *p );
-void  vine_process_kill( struct vine_process *p );
-int   vine_process_kill_and_wait( struct vine_process *p );
+void  vine_process_kill( struct vine_process *p, vine_result_t result );
+int   vine_process_kill_and_wait( struct vine_process *p, vine_result_t result );
 void  vine_process_delete( struct vine_process *p );
+
+void  vine_process_force_complete( struct vine_process *p, vine_result_t result);
+void  vine_process_mark_complete( struct vine_process *p, int unix_status );
+void  vine_process_mark_function_complete( struct vine_process *p, int exit_code );
 
 int   vine_process_execute_and_wait( struct vine_process *p );
 

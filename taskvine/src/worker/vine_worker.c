@@ -652,9 +652,7 @@ static int start_process(struct vine_process *p, struct link *manager)
 
 	/* Create the sandbox environment for the task. */
 	if (!vine_sandbox_stagein(p, cache_manager)) {
-		p->execution_start = p->execution_end = timestamp_get();
-		p->result = VINE_RESULT_FORSAKEN;
-		p->exit_code = 1;
+		vine_process_force_complete(p,VINE_RESULT_FORSAKEN);
 		itable_insert(procs_complete, p->task->task_id, p);
 		return 0;
 	}
@@ -706,8 +704,6 @@ Should maintain parallel structure to start_process() above.
 
 static void reap_process(struct vine_process *p, struct link *manager)
 {
-	p->execution_end = timestamp_get();
-
 	cores_allocated -= p->task->resources_requested->cores;
 	memory_allocated -= p->task->resources_requested->memory;
 	disk_allocated -= p->task->resources_requested->disk;
@@ -753,30 +749,21 @@ static void expire_procs_running()
 	ITABLE_ITERATE(procs_running, task_id, p)
 	{
 		if (p->task->resources_requested->end > 0 && current_time > p->task->resources_requested->end) {
-			p->result = VINE_RESULT_MAX_END_TIME;
-			vine_process_kill(p);
+			vine_process_kill(p,VINE_RESULT_MAX_END_TIME);
 		}
 	}
 }
 
-/* Force a single running task to finish with the given result flag. */
+/* Send a kill signal and reason to all running tasks. */
 
-static void finish_running_task(struct vine_process *p, vine_result_t result)
-{
-	p->result |= result;
-	vine_process_kill(p);
-}
-
-/* Force all running tasks to finish with the given result flag. */
-
-static void finish_running_tasks(vine_result_t result)
+static void kill_running_tasks(vine_result_t result)
 {
 	struct vine_process *p;
 	uint64_t task_id;
 
 	ITABLE_ITERATE(procs_running, task_id, p)
 	{
-		finish_running_task(p, result);
+		vine_process_kill(p,result);
 	}
 }
 
@@ -795,7 +782,7 @@ static void reap_library_functions(struct vine_process *library)
 	{
 		if (p->library_process == library) {
 			debug(D_VINE, "killing function task %d running on library task %d", (int)task_id, library->task->task_id);
-			finish_running_task(p, VINE_RESULT_FORSAKEN);
+			vine_process_force_complete(p,VINE_RESULT_FORSAKEN);
 			reap_process(p, /* do not stage out */ NULL);
 			p->library_process = NULL;
 		}
@@ -804,7 +791,7 @@ static void reap_library_functions(struct vine_process *library)
 
 /*
 Kill a failed library process.
-This library process may either not existent or no longer responses.
+This library process may either not exist or no longer respond.
 */
 
 static void handle_failed_library_process(struct vine_process *p, struct link *manager)
@@ -817,10 +804,10 @@ static void handle_failed_library_process(struct vine_process *p, struct link *m
 	p->exit_code = 1;
 
 	/* Mark this library as failed */
-	finish_running_task(p, VINE_RESULT_LIBRARY_EXIT);
+	vine_process_kill(p, VINE_RESULT_LIBRARY_EXIT);
 
 	/* Forsake the tasks that are running on this library */
-	/* It no available libraries on this worker, tasks waiting for this library will be forsaken */
+	/* If no available libraries on this worker, tasks waiting for this library will be forsaken */
 	reap_library_functions(p);
 
 	reap_process(p, manager);
@@ -862,7 +849,7 @@ static int handle_completed_tasks(struct link *manager)
 		while (vine_process_library_get_result(p, &done_task_id, &done_exit_code)) {
 			fp = itable_lookup(procs_table, done_task_id);
 			if (fp) {
-				fp->exit_code = done_exit_code;
+				vine_process_mark_function_complete(fp,done_exit_code);
 				reap_process(fp, manager);
 			}
 		}
@@ -1144,7 +1131,7 @@ static int do_kill(int task_id)
 		if (p->type == VINE_PROCESS_TYPE_LIBRARY) {
 			reap_library_functions(p);
 		}
-		vine_process_kill_and_wait(p);
+		vine_process_kill_and_wait(p,0);
 		reap_process(p, /* do not stage out */ NULL);
 	}
 
@@ -1227,7 +1214,7 @@ static int enforce_processes_sandbox_limits()
 	ITABLE_ITERATE(procs_running, task_id, p)
 	{
 		if (!enforce_process_sanbox_limits(p)) {
-			finish_running_task(p, VINE_RESULT_SANDBOX_EXHAUSTION);
+			vine_process_kill(p, VINE_RESULT_SANDBOX_EXHAUSTION);
 			trash_file(p->sandbox);
 
 			ok = 0;
@@ -1264,8 +1251,7 @@ static void enforce_processes_max_running_time()
 					p->task->task_id,
 					rmsummary_resource_to_str("wall_time", (now - p->execution_start) / 1e6, 1),
 					rmsummary_resource_to_str("wall_time", p->task->resources_requested->wall_time, 1));
-			p->result = VINE_RESULT_MAX_WALL_TIME;
-			vine_process_kill(p);
+			vine_process_kill(p,VINE_RESULT_MAX_WALL_TIME);
 		}
 	}
 
@@ -1543,7 +1529,8 @@ static int process_can_run_eventually(struct vine_process *p, struct vine_cache 
 void forsake_waiting_process(struct link *manager, struct vine_process *p)
 {
 	/* the task cannot run in this worker */
-	p->result = VINE_RESULT_FORSAKEN;
+	vine_process_force_complete(p,VINE_RESULT_FORSAKEN);
+
 	itable_insert(procs_complete, p->task->task_id, p);
 
 	debug(D_VINE, "Waiting task %d has been forsaken.", p->task->task_id);
@@ -1796,7 +1783,7 @@ static void vine_worker_serve_manager(struct link *manager)
 		measure_worker_resources();
 
 		if (!enforce_worker_promises(manager)) {
-			finish_running_tasks(VINE_RESULT_FORSAKEN);
+			kill_running_tasks(VINE_RESULT_FORSAKEN);
 			abort_flag = 1;
 			break;
 		}
@@ -1810,7 +1797,7 @@ static void vine_worker_serve_manager(struct link *manager)
 		/* end running processes if worker resources are exhasusted, and marked
 		 * them as FORSAKEN, so they can be resubmitted somewhere else. */
 		if (!enforce_worker_limits(manager)) {
-			finish_running_tasks(VINE_RESULT_FORSAKEN);
+			kill_running_tasks(VINE_RESULT_FORSAKEN);
 			// finish all tasks, disconnect from manager, but don't kill the worker (no abort_flag = 1)
 			break;
 		}
