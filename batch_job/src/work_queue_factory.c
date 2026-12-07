@@ -608,7 +608,7 @@ void wait_all_workers( struct batch_queue *queue, struct itable *job_table, time
 	debug(D_WQ,"waiting for workers to exit...");
 	while(itable_size(job_table)) {
 		struct batch_job_info info;
-		uint64_t jobid = batch_queue_wait_timeout(queue,&info,stoptime);
+		batch_queue_id_t jobid = batch_queue_wait_timeout(queue,&info,stoptime);
 		if(jobid>0) {
 			debug(D_WQ,"worker job %"PRId64" completed",jobid);
 			itable_remove(job_table,jobid);
