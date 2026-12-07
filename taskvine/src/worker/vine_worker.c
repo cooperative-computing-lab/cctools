@@ -1811,6 +1811,9 @@ static void vine_worker_serve_manager(struct link *manager)
 				p = list_pop_head(procs_waiting);
 				if (!p) {
 					break;
+				} else if (vine_process_kill_in_progress(p)) {
+					vine_process_kill(p,0);
+					list_push_tail(procs_waiting, p);
 				} else if (process_ready_to_run_now(p, cache_manager, manager)) {
 					start_process(p, manager);
 					task_event++;

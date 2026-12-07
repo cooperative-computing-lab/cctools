@@ -584,6 +584,7 @@ int vine_process_library_get_result(struct vine_process *p, uint64_t *done_task_
 Send a kill signal to a running process.
 A process kill always has a reason, reflected in the result code.
 Note that the process must still be waited-for to collect its final disposition.
+This function can be called multiple times to send periodic signals.
 */
 
 void vine_process_kill(struct vine_process *p, vine_result_t result)
@@ -597,23 +598,18 @@ void vine_process_kill(struct vine_process *p, vine_result_t result)
 		return;
 	}
 
+	/* Cannot send a kill to a process that never started or is already complete. */
 	if (p->pid==0) {
 		debug(D_VINE, "task %d is not currently running", p->task->task_id);
 		return;
 	}
 
-	/*
-	Rare corner case: a kill signal can be lost when a process
-	is still initializing.  Ensure the process has been running
-	for at least one second before killing it.
-	*/
-	
-	timestamp_t elapsed = timestamp_get() - p->execution_start;
-
-	if (elapsed < 1000000) {
-		debug(D_VINE, "brief delay to ensure clean kill of short process...");
-		timestamp_sleep(1000000-elapsed);
+	/* Too soon to send another signal to this process. */
+	if(p->kill_timestamp!=0 && (timestamp_get()-p->kill_timestamp) < 5000000 ) {
+		return;
 	}
+	
+	p->kill_timestamp = timestamp_get();
 
 	debug(D_VINE, "terminating task %d pid %d", p->task->task_id, p->pid);
 
@@ -624,9 +620,10 @@ void vine_process_kill(struct vine_process *p, vine_result_t result)
 	/* Note that the process is not considered complete until wait succeeds. */
 }
 
-/*
-Send a kill signal to a running process, and then wait for it to exit.
-*/
+int vine_process_kill_in_progress( struct vine_process *p )
+{
+	return p->kill_timestamp!=0;
+}
 
 int vine_process_kill_and_wait(struct vine_process *p, vine_result_t result)
 {
