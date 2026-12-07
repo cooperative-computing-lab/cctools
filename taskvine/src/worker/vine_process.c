@@ -91,7 +91,7 @@ struct vine_process *vine_process_create(struct vine_task *task, vine_process_ty
 
 	/* A completed process is presumed successful until overwritten with some other reason. */
 	p->result = VINE_RESULT_SUCCESS;
-	
+
 	/* Invalid pid indicating that this process has not yet started. */
 	p->pid = 0;
 
@@ -231,7 +231,7 @@ void vine_process_mark_complete(struct vine_process *p, int status)
 	p->execution_end = timestamp_get();
 
 	/* Do not set p->result here: the completion reason may have been set prior to process exit. */
-	
+
 	if (!WIFEXITED(status)) {
 		p->exit_code = WTERMSIG(status);
 		debug(D_VINE, "task %d (pid %d) exited abnormally with signal %d", p->task->task_id, p->pid, p->exit_code);
@@ -246,7 +246,7 @@ void vine_process_mark_complete(struct vine_process *p, int status)
 
 /* After a function call is observed complete from a library, make it complete in the structure. */
 
-void vine_process_mark_function_complete( struct vine_process *p, int exit_code )
+void vine_process_mark_function_complete(struct vine_process *p, int exit_code)
 {
 	p->execution_end = timestamp_get();
 	p->result = VINE_RESULT_SUCCESS;
@@ -260,7 +260,7 @@ Used only for processes that never started execution,
 for various failure reasons described by the result parameter.
 */
 
-void vine_process_force_complete( struct vine_process *p, vine_result_t result )
+void vine_process_force_complete(struct vine_process *p, vine_result_t result)
 {
 	p->execution_start = p->execution_end = timestamp_get();
 	p->result = result;
@@ -483,10 +483,10 @@ int vine_process_is_complete(struct vine_process *p)
 	}
 
 	/* A process that is not currently running cannot be complete. */
-	if (p->pid==0) {
+	if (p->pid == 0) {
 		return 0;
 	}
-	
+
 	/* But any other type of process is done when the Unix process completes. */
 	int status;
 	int result = wait4(p->pid, &status, WNOHANG, &p->rusage);
@@ -511,10 +511,10 @@ int vine_process_wait(struct vine_process *p)
 	}
 
 	/* A process that is not currently running cannot be complete. */
-	if (p->pid==0) {
+	if (p->pid == 0) {
 		return 0;
 	}
-	
+
 	while (1) {
 		int status;
 		pid_t pid = waitpid(p->pid, &status, 0);
@@ -599,16 +599,16 @@ void vine_process_kill(struct vine_process *p, vine_result_t result)
 	}
 
 	/* Cannot send a kill to a process that never started or is already complete. */
-	if (p->pid==0) {
+	if (p->pid == 0) {
 		debug(D_VINE, "task %d is not currently running", p->task->task_id);
 		return;
 	}
 
 	/* Too soon to send another signal to this process. */
-	if(p->kill_timestamp!=0 && (timestamp_get()-p->kill_timestamp) < 5000000 ) {
+	if (p->kill_timestamp != 0 && (timestamp_get() - p->kill_timestamp) < 5000000) {
 		return;
 	}
-	
+
 	p->kill_timestamp = timestamp_get();
 
 	debug(D_VINE, "terminating task %d pid %d", p->task->task_id, p->pid);
@@ -620,14 +620,14 @@ void vine_process_kill(struct vine_process *p, vine_result_t result)
 	/* Note that the process is not considered complete until wait succeeds. */
 }
 
-int vine_process_kill_in_progress( struct vine_process *p )
+int vine_process_kill_in_progress(struct vine_process *p)
 {
-	return p->kill_timestamp!=0;
+	return p->kill_timestamp != 0;
 }
 
 int vine_process_kill_and_wait(struct vine_process *p, vine_result_t result)
 {
-	vine_process_kill(p,result);
+	vine_process_kill(p, result);
 	return vine_process_wait(p);
 }
 

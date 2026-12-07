@@ -652,7 +652,7 @@ static int start_process(struct vine_process *p, struct link *manager)
 
 	/* Create the sandbox environment for the task. */
 	if (!vine_sandbox_stagein(p, cache_manager)) {
-		vine_process_force_complete(p,VINE_RESULT_FORSAKEN);
+		vine_process_force_complete(p, VINE_RESULT_FORSAKEN);
 		itable_insert(procs_complete, p->task->task_id, p);
 		return 0;
 	}
@@ -749,7 +749,7 @@ static void expire_procs_running()
 	ITABLE_ITERATE(procs_running, task_id, p)
 	{
 		if (p->task->resources_requested->end > 0 && current_time > p->task->resources_requested->end) {
-			vine_process_kill(p,VINE_RESULT_MAX_END_TIME);
+			vine_process_kill(p, VINE_RESULT_MAX_END_TIME);
 		}
 	}
 }
@@ -763,7 +763,7 @@ static void kill_running_tasks(vine_result_t result)
 
 	ITABLE_ITERATE(procs_running, task_id, p)
 	{
-		vine_process_kill(p,result);
+		vine_process_kill(p, result);
 	}
 }
 
@@ -782,7 +782,7 @@ static void reap_library_functions(struct vine_process *library)
 	{
 		if (p->library_process == library) {
 			debug(D_VINE, "killing function task %d running on library task %d", (int)task_id, library->task->task_id);
-			vine_process_force_complete(p,VINE_RESULT_FORSAKEN);
+			vine_process_force_complete(p, VINE_RESULT_FORSAKEN);
 			reap_process(p, /* do not stage out */ NULL);
 			p->library_process = NULL;
 		}
@@ -845,7 +845,7 @@ static int handle_completed_tasks(struct link *manager)
 		while (vine_process_library_get_result(p, &done_task_id, &done_exit_code)) {
 			fp = itable_lookup(procs_table, done_task_id);
 			if (fp) {
-				vine_process_mark_function_complete(fp,done_exit_code);
+				vine_process_mark_function_complete(fp, done_exit_code);
 				reap_process(fp, manager);
 			}
 		}
@@ -1121,7 +1121,7 @@ static int do_kill(int task_id)
 		if (p->type == VINE_PROCESS_TYPE_LIBRARY) {
 			reap_library_functions(p);
 		}
-		vine_process_kill_and_wait(p,0);
+		vine_process_kill_and_wait(p, 0);
 		reap_process(p, /* do not stage out */ NULL);
 	}
 
@@ -1241,7 +1241,7 @@ static void enforce_processes_max_running_time()
 					p->task->task_id,
 					rmsummary_resource_to_str("wall_time", (now - p->execution_start) / 1e6, 1),
 					rmsummary_resource_to_str("wall_time", p->task->resources_requested->wall_time, 1));
-			vine_process_kill(p,VINE_RESULT_MAX_WALL_TIME);
+			vine_process_kill(p, VINE_RESULT_MAX_WALL_TIME);
 		}
 	}
 
@@ -1519,7 +1519,7 @@ static int process_can_run_eventually(struct vine_process *p, struct vine_cache 
 void forsake_waiting_process(struct link *manager, struct vine_process *p)
 {
 	/* the task cannot run in this worker */
-	vine_process_force_complete(p,VINE_RESULT_FORSAKEN);
+	vine_process_force_complete(p, VINE_RESULT_FORSAKEN);
 
 	itable_insert(procs_complete, p->task->task_id, p);
 
@@ -1812,7 +1812,7 @@ static void vine_worker_serve_manager(struct link *manager)
 				if (!p) {
 					break;
 				} else if (vine_process_kill_in_progress(p)) {
-					vine_process_kill(p,0);
+					vine_process_kill(p, 0);
 					list_push_tail(procs_waiting, p);
 				} else if (process_ready_to_run_now(p, cache_manager, manager)) {
 					start_process(p, manager);
