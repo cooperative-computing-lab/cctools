@@ -86,9 +86,9 @@ int   vine_process_kill_in_progress( struct vine_process *p );
 int   vine_process_kill_and_wait( struct vine_process *p, vine_result_t result );
 void  vine_process_delete( struct vine_process *p );
 
-void  vine_process_force_complete( struct vine_process *p, vine_result_t result);
 void  vine_process_mark_complete( struct vine_process *p, int unix_status );
 void  vine_process_mark_function_complete( struct vine_process *p, int exit_code );
+void  vine_process_mark_complete_without_running( struct vine_process *p, vine_result_t result);
 
 int   vine_process_execute_and_wait( struct vine_process *p );
 

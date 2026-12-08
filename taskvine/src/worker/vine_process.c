@@ -255,12 +255,12 @@ void vine_process_mark_function_complete(struct vine_process *p, int exit_code)
 }
 
 /*
-Force a process into the complete state.
-Used only for processes that never started execution,
+Mark a process complete without passing through the running state.
+This reflects a process that never executed,
 for various failure reasons described by the result parameter.
 */
 
-void vine_process_force_complete(struct vine_process *p, vine_result_t result)
+void vine_process_mark_complete_without_running(struct vine_process *p, vine_result_t result)
 {
 	p->execution_start = p->execution_end = timestamp_get();
 	p->result = result;

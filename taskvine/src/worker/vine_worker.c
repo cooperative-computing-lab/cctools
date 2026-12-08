@@ -652,7 +652,7 @@ static int start_process(struct vine_process *p, struct link *manager)
 
 	/* Create the sandbox environment for the task. */
 	if (!vine_sandbox_stagein(p, cache_manager)) {
-		vine_process_force_complete(p, VINE_RESULT_FORSAKEN);
+		vine_process_mark_complete_without_running(p, VINE_RESULT_FORSAKEN);
 		itable_insert(procs_complete, p->task->task_id, p);
 		return 0;
 	}
@@ -782,7 +782,7 @@ static void reap_library_functions(struct vine_process *library)
 	{
 		if (p->library_process == library) {
 			debug(D_VINE, "killing function task %d running on library task %d", (int)task_id, library->task->task_id);
-			vine_process_force_complete(p, VINE_RESULT_FORSAKEN);
+			vine_process_mark_complete_without_running(p, VINE_RESULT_FORSAKEN);
 			reap_process(p, /* do not stage out */ NULL);
 			p->library_process = NULL;
 		}
@@ -1519,7 +1519,7 @@ static int process_can_run_eventually(struct vine_process *p, struct vine_cache 
 void forsake_waiting_process(struct link *manager, struct vine_process *p)
 {
 	/* the task cannot run in this worker */
-	vine_process_force_complete(p, VINE_RESULT_FORSAKEN);
+	vine_process_mark_complete_without_running(p, VINE_RESULT_FORSAKEN);
 
 	itable_insert(procs_complete, p->task->task_id, p);
 
@@ -1700,6 +1700,24 @@ static void check_libraries_ready(struct link *manager)
 	list_delete(failed_libraries);
 }
 
+/*
+Re-send kill signals to procs that were previously killed but didn't terminate yet.
+Eventually, they should exit in response.
+*/
+
+static void rekill_killed_procs()
+{
+	uint64_t task_id;
+	struct vine_process *p;
+
+	ITABLE_ITERATE(procs_running, task_id, p)
+	{
+		if (vine_process_kill_in_progress(p)) {
+			vine_process_kill(p, 0);
+		}
+	}
+}
+
 /* Start working for the (newly connected) manager on this given link. */
 
 static void vine_worker_serve_manager(struct link *manager)
@@ -1811,9 +1829,6 @@ static void vine_worker_serve_manager(struct link *manager)
 				p = list_pop_head(procs_waiting);
 				if (!p) {
 					break;
-				} else if (vine_process_kill_in_progress(p)) {
-					vine_process_kill(p, 0);
-					list_push_tail(procs_waiting, p);
 				} else if (process_ready_to_run_now(p, cache_manager, manager)) {
 					start_process(p, manager);
 					task_event++;
@@ -1824,9 +1839,9 @@ static void vine_worker_serve_manager(struct link *manager)
 					task_event++;
 				}
 			}
-		}
 
-		if (ok) {
+			rekill_killed_procs();
+
 			if (vine_watcher_check(watcher)) {
 				send_async_message(manager, "available_results\n");
 			}
