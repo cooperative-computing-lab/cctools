@@ -827,6 +827,8 @@ static int handle_completed_tasks(struct link *manager)
 	uint64_t done_task_id;
 	int done_exit_code;
 
+	struct list *failed_libraries = list_create();
+
 	ITABLE_ITERATE(procs_running, task_id, p)
 	{
 		/* Check to see if this process itself is completed. */
@@ -835,7 +837,8 @@ static int handle_completed_tasks(struct link *manager)
 			if (p->type == VINE_PROCESS_TYPE_LIBRARY) {
 				/* Kill the library process if it completes. */
 				debug(D_VINE, "Library %s task id %d is detected to be failed. Killing it.", p->task->provides_library, p->task->task_id);
-				handle_failed_library_process(p, manager);
+				/* collect the library process here as we need to iterate procs_running */
+				list_push_tail(failed_libraries, p);
 			} else {
 				reap_process(p, manager);
 			}
@@ -850,6 +853,12 @@ static int handle_completed_tasks(struct link *manager)
 			}
 		}
 	}
+
+	while ((p = list_pop_head(failed_libraries))) {
+		handle_failed_library_process(p, manager);
+	}
+
+	list_delete(failed_libraries);
 
 	return 1;
 }
