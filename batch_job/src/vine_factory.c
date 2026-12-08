@@ -1289,6 +1289,11 @@ static void mainloop( struct batch_queue *queue )
 				} else {
 					// it may have been a job from a previous run.
 				}
+			} else if(jobid==0) {
+				/* returned immediately because no jobs in queue */
+				sleep(1);
+			} else {
+				/* timeout expired, keep going around */
 			}
 		}
 
