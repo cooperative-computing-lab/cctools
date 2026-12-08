@@ -12,6 +12,7 @@ See the file COPYING for details.
 #include "vine_task.h"
 #include "vine_txn_log.h"
 #include "vine_worker_info.h"
+#include "vine_temp.h"
 
 #include "create_dir.h"
 #include "debug.h"
