@@ -437,6 +437,12 @@ vine_result_code_t vine_manager_get_output_files(struct vine_manager *q, struct 
 			if (result_single_file == VINE_SUCCESS) {
 				// on success, the file is now available for use by other tasks.
 				m->file->state = VINE_FILE_STATE_AVAILABLE;
+
+				// consider whether it should be replicated immediately.
+				if (m->file->type == VINE_TEMP && q->temp_replica_count > 1) {
+					vine_temp_queue_for_replication(q, m->file);
+				}
+
 				continue;
 			} else if (result_single_file == VINE_WORKER_FAILURE || result_single_file == VINE_MGR_FAILURE) {
 				// on worker or manager failure, don't handle any more files
