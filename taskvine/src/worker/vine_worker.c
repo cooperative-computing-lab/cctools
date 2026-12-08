@@ -819,7 +819,7 @@ and if they have exited, move them into the procs_complete table
 for later processing.
 */
 
-static int handle_completed_tasks(struct link *manager)
+static void handle_completed_tasks(struct link *manager)
 {
 	struct vine_process *p;
 	struct vine_process *fp;
@@ -859,8 +859,6 @@ static int handle_completed_tasks(struct link *manager)
 	}
 
 	list_delete(failed_libraries);
-
-	return 1;
 }
 
 /*
@@ -1714,7 +1712,7 @@ Re-send kill signals to procs that were previously killed but didn't terminate y
 Eventually, they should exit in response.
 */
 
-static void rekill_killed_procs()
+static void consider_killed_procs(struct link *manager)
 {
 	uint64_t task_id;
 	struct vine_process *p;
@@ -1724,6 +1722,53 @@ static void rekill_killed_procs()
 		if (vine_process_kill_in_progress(p)) {
 			vine_process_kill(p, 0);
 		}
+	}
+}
+
+/*
+Consider each process in the ready list, start it if resources
+are available, or forsake it if it can never be run.
+Return the number of tasks started or forsaken
+*/
+
+int consider_waiting_procs(struct link *manager)
+{
+	int task_events = 0;
+	struct vine_process *p;
+
+	LIST_ITERATE(procs_waiting, p)
+	{
+		if (process_ready_to_run_now(p, cache_manager, manager)) {
+			list_drop(cursor);
+			start_process(p, manager);
+			task_events++;
+		} else if (process_can_run_eventually(p, cache_manager, manager)) {
+			/* skip over the item */
+		} else {
+			list_drop(cursor);
+			forsake_waiting_process(manager, p);
+			task_events++;
+		}
+	}
+
+	return task_events;
+}
+
+/*
+If the worker has not received a task from the manager in some time,
+send a message to the manager proposing a disconnection.
+*/
+
+void consider_idle_disconnect(struct link *manager)
+{
+	if (time(0) > options->idle_stoptime) {
+		debug(D_NOTICE,
+				"requesting disconnect from %s:%d because I did not receive any task in %d seconds (--idle-timeout).\n",
+				current_manager_address->addr,
+				current_manager_address->port,
+				options->idle_timeout);
+		send_async_message(manager, "info idle-disconnect-request %lld\n", (long long)options->idle_timeout);
+		reset_idle_timer();
 	}
 }
 
@@ -1748,16 +1793,8 @@ static void vine_worker_serve_manager(struct link *manager)
 	// Start serving managers
 	while (!abort_flag) {
 
-		/* Propose a disconnect from the manager, but do not do it until requested */
-		if (time(0) > options->idle_stoptime) {
-			debug(D_NOTICE,
-					"requesting disconnect from %s:%d because I did not receive any task in %d seconds (--idle-timeout).\n",
-					current_manager_address->addr,
-					current_manager_address->port,
-					options->idle_timeout);
-			send_async_message(manager, "info idle-disconnect-request %lld\n", (long long)options->idle_timeout);
-			reset_idle_timer();
-		}
+		/* Consider whether to send a disconnection proposal after a long delay. */
+		consider_idle_disconnect(manager);
 
 		if (options->initial_ppid != 0 && getppid() != options->initial_ppid) {
 			debug(D_NOTICE, "parent process exited, shutting down\n");
@@ -1787,15 +1824,15 @@ static void vine_worker_serve_manager(struct link *manager)
 		if (manager_activity < 0)
 			break;
 
-		int ok = 1;
+		int manager_ok = 1;
 		if (manager_activity) {
-			ok &= handle_manager(manager);
+			manager_ok &= handle_manager(manager);
 		}
 
 		expire_procs_running();
 
-		ok &= handle_completed_tasks(manager);
-		ok &= vine_cache_check_xfer_files(cache_manager, manager);
+		handle_completed_tasks(manager);
+		vine_cache_check_xfer_files(cache_manager, manager);
 
 		measure_worker_resources();
 
@@ -1828,42 +1865,26 @@ static void vine_worker_serve_manager(struct link *manager)
 		/* deliver queued asynchronous messages if available */
 		deliver_async_messages(manager);
 
-		int task_event = 0;
-		if (ok) {
-			struct vine_process *p;
-			int visited;
-			int waiting = list_size(procs_waiting);
-
-			for (visited = 0; visited < waiting; visited++) {
-				p = list_pop_head(procs_waiting);
-				if (!p) {
-					break;
-				} else if (process_ready_to_run_now(p, cache_manager, manager)) {
-					start_process(p, manager);
-					task_event++;
-				} else if (process_can_run_eventually(p, cache_manager, manager)) {
-					list_push_tail(procs_waiting, p);
-				} else {
-					forsake_waiting_process(manager, p);
-					task_event++;
-				}
-			}
-
-			rekill_killed_procs();
-
-			if (vine_watcher_check(watcher)) {
-				send_async_message(manager, "available_results\n");
-			}
-			if (itable_size(procs_complete) > 0) {
-				send_complete_tasks(manager);
-			}
-			if (task_event > 0) {
-				send_stats_update(manager);
-			}
-		}
-
-		if (!ok) {
+		/* If we lost the connection to the manager, bail out here. */
+		/* XXX This seems unnecessarily late in the sequence, double check this is the best place. */
+		if (!manager_ok)
 			break;
+
+		/* Start any ready processes */
+		int task_events = consider_waiting_procs(manager);
+
+		/* Re-kill any processes being killed. */
+		consider_killed_procs(manager);
+
+		/* Decide which updates to send to the manager. */
+		if (vine_watcher_check(watcher)) {
+			send_async_message(manager, "available_results\n");
+		}
+		if (itable_size(procs_complete) > 0) {
+			send_complete_tasks(manager);
+		}
+		if (task_events > 0) {
+			send_stats_update(manager);
 		}
 
 		// Reset options->idle_stoptime if something interesting is happening at this worker.
