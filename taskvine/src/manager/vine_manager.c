@@ -660,6 +660,16 @@ static vine_result_code_t get_completion_result(struct vine_manager *q, struct v
 		t->time_when_last_failure = w->last_failure_time;
 	}
 
+	/* If output is less than 1KB stdout is sent along with completion msg. retrieve it from the link. */
+	if (bytes_sent) {
+		get_stdout(q, w, t, bytes_sent);
+		t->output_received = 1;
+		/* worker sent no bytes as output length is 0 */
+	} else if (!output_length) {
+		get_stdout(q, w, t, bytes_sent);
+		t->output_received = 1;
+	}
+
 	/* If the task was forsaken by the worker or couldn't exeute, it didn't really complete.*/
 	if (task_status == VINE_RESULT_FORSAKEN) {
 		t->forsaken_count++;
@@ -693,16 +703,6 @@ static vine_result_code_t get_completion_result(struct vine_manager *q, struct v
 		t->resources_measured->end = ((double)end_time) / ONE_SECOND;
 		t->resources_measured->wall_time = ((double)t->time_workers_execute_last) / ONE_SECOND;
 		rmsummary_merge_override_basic(t->resources_measured, t->resources_allocated);
-
-		/* If output is less than 1KB stdout is sent along with completion msg. retrieve it from the link. */
-		if (bytes_sent) {
-			get_stdout(q, w, t, bytes_sent);
-			t->output_received = 1;
-			/* worker sent no bytes as output length is 0 */
-		} else if (!bytes_sent && !t->output_length) {
-			get_stdout(q, w, t, bytes_sent);
-			t->output_received = 1;
-		}
 
 		/* Update queue stats for this completion. */
 		q->stats->time_workers_execute += t->time_workers_execute_last;
