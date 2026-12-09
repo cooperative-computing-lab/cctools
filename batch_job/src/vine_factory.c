@@ -100,6 +100,7 @@ int using_catalog = 0;
 static char *extra_worker_args=0;
 static char *resource_args=0;
 static int abort_flag = 0;
+static int abort_signal_received = 0;
 static pid_t initial_ppid = 0;
 static const char *scratch_dir = 0;
 static char *config_file = 0;
@@ -229,9 +230,10 @@ invoke, so we declare a static string and emit it with a low-level write.
 
 static void handle_abort( int sig )
 {
-	const char *msg = "received abort signal, shutting down workers...\n";
+	const char *msg = "received signal, shutting down workers...\n";
 	write(1,msg,strlen(msg));
 	abort_flag = 1;
+	abort_signal_received = sig;
 }
 
 static void ignore_signal( int sig )
@@ -1301,6 +1303,12 @@ static void mainloop( struct batch_queue *queue )
 		delete_projects_list(foremen_list);
 
 	} while(!abort_flag);
+
+	/* Display the specific signal info here, because we cannot do a signal-unsafe printf in the signal handler. */
+
+	if(abort_signal_received) {
+		printf("received signal %d (%s) shutting down workers...\n",abort_signal_received,strsignal(abort_signal_received));
+	}
 
 	printf("removing %d workers...\n",itable_size(job_table));
 	remove_and_wait_all_workers(queue,job_table);
