@@ -10,24 +10,21 @@ import os
 import sys
 import ndcctools.taskvine as vine
 
-m = vine.Manager(port=0)
+manager = vine.Manager(port=0)
+factory = vine.Factory(manager=manager,batch_type="local",workers=3)
 
 # Disable peer transfers so that we are testing the
 # correct sequencing of files brought home and then
 # sent back out.
-m.disable_peer_transfers()
-
-factory = vine.Factory(manager=m,batch_type="local")
-factory.min_workers = 3
-factory.max_workers = 3
+manager.disable_peer_transfers()
 
 # Create a 10MB input file to have something to transfer
 os.system("dd if=/dev/zero of=infile bs=1M count=10")
 
-f = m.declare_file("infile")
-a = m.declare_file("out.1")
-b = m.declare_file("out.2")
-c = m.declare_file("out.3")
+f = manager.declare_file("infile")
+a = manager.declare_file("out.1")
+b = manager.declare_file("out.2")
+c = manager.declare_file("out.3")
 
 t = vine.Task("cp infile out.1; cp infile out.2; cp infile out.3")
 t.add_input(f,"infile")
@@ -44,30 +41,27 @@ y.add_input(b,"infile")
 z = vine.Task("sleep 5; cat infile > /dev/null")
 z.add_input(c,"infile")
 
-print(f"manager listening on port {m.port}")
+print(f"manager listening on port {manager.port}")
        
 print(f"submitting tasks...")
        
-m.submit(t)
-m.submit(x)
-m.submit(y)
-m.submit(z)
+manager.submit(t)
+manager.submit(x)
+manager.submit(y)
+manager.submit(z)
 
 print(f"waiting for tasks...")
 nsuccess = 0
 nfailure = 0
 
 with factory: 
-    while not m.empty():
-        t = m.wait(5)
-        if t:
-            if t.successful():
-                print(f"Task {t.id} [{t.command}] succeeded")
-                nsuccess += 1
-            else:
-                print(f"Task {t.id} [{t.command}] FAILED: {t.result} output: {t.output}")
-                nfailure += 1
-      
+    for t in manager.as_completed(pbar=True):
+        if t.successful():
+            print(f"Task {t.id} [{t.command}] succeeded")
+            nsuccess += 1
+        else:
+            print(f"Task {t.id} [{t.command}] FAILED: {t.result} output: {t.output}")
+            nfailure += 1
 
 print(f"{nsuccess} tasks succeeded, {nfailure} tasks failed.")
 
@@ -77,5 +71,3 @@ if nsuccess == 4:
 else:
     print("test failure")
     sys.exit(1)
-
-
