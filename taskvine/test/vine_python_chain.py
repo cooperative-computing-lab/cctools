@@ -32,13 +32,13 @@ t.add_output(a,"out.1")
 t.add_output(b,"out.2")
 t.add_output(c,"out.3")
 
-x = vine.Task("sleep 3; cat infile > /dev/null")
+x = vine.Task("sleep 1; cat infile > /dev/null")
 x.add_input(a,"infile")
 
-y = vine.Task("sleep 4; cat infile > /dev/null")
+y = vine.Task("sleep 2; cat infile > /dev/null")
 y.add_input(b,"infile")
 
-z = vine.Task("sleep 5; cat infile > /dev/null")
+z = vine.Task("sleep 3; cat infile > /dev/null")
 z.add_input(c,"infile")
 
 print(f"manager listening on port {manager.port}")
