@@ -704,6 +704,14 @@ static vine_result_code_t get_completion_result(struct vine_manager *q, struct v
 		t->resources_measured->wall_time = ((double)t->time_workers_execute_last) / ONE_SECOND;
 		rmsummary_merge_override_basic(t->resources_measured, t->resources_allocated);
 
+		/* A completed function call shows that its library works, so earlier library exits no longer count. */
+		if (t->needs_library) {
+			struct vine_task *original = hash_table_lookup(q->library_templates, t->needs_library);
+			if (original) {
+				original->library_failed_count = 0;
+			}
+		}
+
 		/* Update queue stats for this completion. */
 		q->stats->time_workers_execute += t->time_workers_execute_last;
 
