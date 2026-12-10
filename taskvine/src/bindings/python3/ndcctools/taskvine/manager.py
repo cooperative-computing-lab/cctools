@@ -322,6 +322,12 @@ class Manager(object):
     def __exit__(self, exception_type, exception_value, traceback):
         self._free()
 
+    def stats_uncached(self):
+        now = time.monotonic()
+        self._refresh_stats()
+        self._stats_updated_at = now
+        return self.stats
+
     ##
     # Get the project name of the manager.
     # @code
@@ -1013,6 +1019,8 @@ class Manager(object):
     # @return 0 on succes, -1 on failure.
     #
     def tune(self, name, value):
+        if name == "hungry-interval":
+            self._STATS_REFRESH_INTERVAL = max(1.0, math.floor(value))
         return cvine.vine_tune(self._taskvine, name, value)
 
     ##

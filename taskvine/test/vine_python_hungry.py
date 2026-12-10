@@ -19,6 +19,8 @@ signal.alarm(600)
 
 m = vine.Manager(port=0)
 
+m.tune("hungry-interval", 1)
+
 m.tune("hungry-minimum", 11)
 assert m.hungry() == 11
 
