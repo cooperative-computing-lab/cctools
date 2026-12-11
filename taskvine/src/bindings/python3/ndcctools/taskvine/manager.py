@@ -149,12 +149,11 @@ class Manager(object):
 
             ssl_key, ssl_cert = self._setup_ssl(ssl, run_info_path)
 
-            # With VINE_PORT set, C chooses the port as before.
+            # When VINE_PORT is set, C reads it and chooses the port.
             if isinstance(port, int) and port > 0 and "VINE_PORT" not in os.environ:
                 self._taskvine = cvine.vine_ssl_create(port, ssl_key, ssl_cert)
             else:
-                # A range, or 0 for any port, reaches C through the environment. Restore it afterwards, so that
-                # processes started later from this one, such as local workers, do not inherit it.
+                # Restore the environment so that processes started later do not inherit the range.
                 previous = {name: os.environ.get(name) for name in ("TCP_LOW_PORT", "TCP_HIGH_PORT")}
                 set_port_range(port)
                 self._taskvine = cvine.vine_ssl_create(0, ssl_key, ssl_cert)
