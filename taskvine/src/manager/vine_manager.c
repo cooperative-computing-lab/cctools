@@ -108,6 +108,9 @@ See the file COPYING for details.
 /* Default value before disconnecting a worker that keeps forsaking tasks without any completions */
 #define VINE_DEFAULT_MAX_FORSAKEN_PER_WORKER 10
 
+/* A url or mini task that fails this many times in a row at its origin is reported missing to the tasks that need it. */
+#define VINE_MAX_ORIGIN_FAILURES 3
+
 /* Default value for maximum size of standard output from task.  (If larger, send to a separate file.) */
 #define MAX_TASK_STDOUT_STORAGE (1 * GIGABYTE)
 
@@ -477,6 +480,7 @@ static vine_msg_code_t handle_cache_update(struct vine_manager *q, struct vine_w
 			/* We know it exists and how large it is now. */
 			f->state = VINE_FILE_STATE_CREATED;
 			f->size = size;
+			f->origin_failures = 0;
 
 			/* If the replica's type was a URL, it means the manager expected the destination worker to download it
 			 * from elsewhere. Now that it's physically present, we can resolve its type back to the original. */
@@ -512,10 +516,28 @@ We should expect to soon receive some failed tasks that were unable
 set up their own input sandboxes.
 */
 
+/* Return true if a cache-invalid reports that a url or mini task failed at its origin. A copy from another worker,
+ * or a file the manager asked the worker to remove, did not fail at its origin. */
+static int failed_at_origin(struct vine_manager *q, struct vine_worker_info *w, struct vine_file *f, const char *transfer_id)
+{
+	if (!f || (f->type != VINE_URL && f->type != VINE_MINI_TASK)) {
+		return 0;
+	}
+	struct vine_file_replica *replica = vine_file_replica_table_lookup(w, f->cached_name);
+	if (replica && replica->state == VINE_FILE_REPLICA_STATE_DELETING) {
+		return 0;
+	}
+	/* Without a transfer id the worker made the file itself, as a mini task does. */
+	if (!transfer_id[0]) {
+		return 1;
+	}
+	return vine_current_transfers_from_origin(q, transfer_id);
+}
+
 static vine_msg_code_t handle_cache_invalid(struct vine_manager *q, struct vine_worker_info *w, const char *line)
 {
 	char cachename[VINE_LINE_MAX];
-	char transfer_id[VINE_LINE_MAX];
+	char transfer_id[VINE_LINE_MAX] = "";
 	int length;
 
 	/* The third field (transfer_id) is optional. */
@@ -537,6 +559,15 @@ static vine_msg_code_t handle_cache_invalid(struct vine_manager *q, struct vine_
 
 		message[length] = 0;
 		debug(D_VINE, "%s (%s) invalidated %s with error: %s", w->hostname, w->addrport, cachename, message);
+
+		/* Count a failure to fetch a url or make a mini task from its origin. */
+		struct vine_file *f = hash_table_lookup(q->file_table, cachename);
+		if (failed_at_origin(q, w, f, transfer_id)) {
+			f->origin_failures++;
+			if (f->origin_failures == VINE_MAX_ORIGIN_FAILURES) {
+				notice(D_VINE, "%s failed %d times in a row at its origin, so tasks that need it return as input missing, and the last error was %s", f->source, f->origin_failures, message);
+			}
+		}
 		free(message);
 
 		process_replica_on_event(q, w, cachename, VINE_FILE_REPLICA_STATE_TRANSITION_EVENT_CACHE_INVALID);
@@ -553,7 +584,6 @@ static vine_msg_code_t handle_cache_invalid(struct vine_manager *q, struct vine_
 		/* Respond to a missing replica notification by re-queuing the corresponding file
 		 * for replication. If the replica does not have any ready source, it will be silently
 		 * discarded in the replication phase. */
-		struct vine_file *f = hash_table_lookup(q->file_table, cachename);
 		vine_temp_queue_for_replication(q, f);
 
 		/* Successfully processed this message. */
@@ -3302,6 +3332,16 @@ static int should_resubmit_task(struct vine_manager *q, struct vine_worker_info 
 	if (t->result == VINE_RESULT_FORSAKEN) {
 		if (t->max_forsaken > -1 && t->forsaken_count > t->max_forsaken) {
 			return 0;
+		}
+
+		/* An input that keeps failing at its origin will not appear by running the task again. */
+		struct vine_mount *m;
+		LIST_ITERATE(t->input_mounts, m)
+		{
+			if (m->file->origin_failures >= VINE_MAX_ORIGIN_FAILURES) {
+				t->result = VINE_RESULT_INPUT_MISSING;
+				return 0;
+			}
 		}
 
 		/* forsaken tasks get a retry back as they are victims of circumstance */
