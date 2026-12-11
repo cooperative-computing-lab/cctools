@@ -131,6 +131,9 @@ static batch_queue_id_t batch_queue_condor_submit(struct batch_queue *q, struct 
 	fprintf(file, "log = %s\n", q->logfile);
 	fprintf(file, "+JobMaxSuspendTime = 0\n");
 
+	/* Remove held jobs (JobStatus 5), which would otherwise be waited for forever. */
+	fprintf(file, "periodic_remove = (JobStatus == 5)\n");
+
 	const char *c_req = batch_queue_get_option(q, "condor-requirements");
 	char *bexp = blocklist_expression(q);
 
