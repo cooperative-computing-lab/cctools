@@ -6155,8 +6155,8 @@ int vine_tune(struct vine_manager *q, const char *name, double value)
 	} else if (!strcmp(name, "shift-disk-load")) {
 		q->shift_disk_load = !!((int)value);
 
-	} else if (!strcmp(name, "hungry-interval")){
-		q->hungry_check_interval = (timestamp_t)(MAX((timestamp_t)1,(timestamp_t)value) * 1000000);
+	} else if (!strcmp(name, "hungry-interval")) {
+		q->hungry_check_interval = (timestamp_t)(MAX((timestamp_t)1, (timestamp_t)value) * 1000000);
 
 	} else {
 		debug(D_NOTICE | D_VINE, "Warning: tuning parameter \"%s\" not recognized\n", name);
