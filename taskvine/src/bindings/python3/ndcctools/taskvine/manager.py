@@ -322,6 +322,7 @@ class Manager(object):
     def __exit__(self, exception_type, exception_value, traceback):
         self._free()
 
+    # FIXME: Needs some more testing and discussion
     def stats_uncached(self):
         now = time.monotonic()
         self._refresh_stats()
@@ -1019,6 +1020,8 @@ class Manager(object):
     # @return 0 on succes, -1 on failure.
     #
     def tune(self, name, value):
+        # This if condition is part of a temporary fix that should go away once
+        # better control for the update intervals of hungry and stat is implemented
         if name == "hungry-interval":
             self._STATS_REFRESH_INTERVAL = max(1.0, math.floor(value))
         return cvine.vine_tune(self._taskvine, name, value)
