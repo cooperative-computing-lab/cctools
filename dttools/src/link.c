@@ -70,6 +70,12 @@ struct link {
 	buffer_t output_buffer;
 	size_t output_buffer_size;
 
+	/* Bytes accepted by link_write_nowait() that the socket has not taken yet, of which unsent_sent are already sent.
+	 * Every write to the link sends them first, so data written later never lands in the middle of them. */
+	char *unsent;
+	size_t unsent_length;
+	size_t unsent_sent;
+
 	char raddr[LINK_ADDRESS_MAX];
 	int rport;
 
@@ -206,28 +212,35 @@ static int link_internal_sleep(struct link *link, struct timeval *timeout, sigse
 	}
 
 	if (reading && link->buffer_length) {
-		return 1;
+		return LINK_READ;
 	}
 
 	while (1) {
 		pfd.fd = link->fd;
 		pfd.revents = 0;
 
-		if (reading)
-			pfd.events = POLLIN;
-		if (writing)
-			pfd.events = POLLOUT;
+		pfd.events = 0;
+		if (reading) {
+			pfd.events |= POLLIN;
+		}
+		if (writing) {
+			pfd.events |= POLLOUT;
+		}
 
 		sigprocmask(SIG_UNBLOCK, mask, &cmask);
 		result = poll(&pfd, 1, msec);
 		sigprocmask(SIG_SETMASK, &cmask, NULL);
 
 		if (result > 0) {
+			int ready = 0;
 			if (reading && (pfd.revents & POLLIN)) {
-				return 1;
+				ready |= LINK_READ;
 			}
 			if (writing && (pfd.revents & POLLOUT)) {
-				return 1;
+				ready |= LINK_WRITE;
+			}
+			if (ready) {
+				return ready;
 			}
 			if (pfd.revents & POLLHUP) {
 				return 0;
@@ -307,6 +320,10 @@ static struct link *link_create()
 
 	buffer_init(&link->output_buffer);
 	link->output_buffer_size = 0;
+
+	link->unsent = 0;
+	link->unsent_length = 0;
+	link->unsent_sent = 0;
 
 	link->raddr[0] = 0;
 	link->rport = 0;
@@ -1032,6 +1049,57 @@ int link_readline(struct link *link, char *line, size_t length, time_t stoptime)
 	return 0;
 }
 
+int link_flush_unsent(struct link *link, time_t stoptime)
+{
+	if (!link->unsent) {
+		return 1;
+	}
+
+	while (link->unsent_sent < link->unsent_length) {
+		ssize_t chunk = write_aux(link, link->unsent + link->unsent_sent, link->unsent_length - link->unsent_sent);
+		if (chunk > 0) {
+			link->written += chunk;
+			link->unsent_sent += chunk;
+		} else if (chunk < 0 && errno_is_temporary(errno)) {
+			if (stoptime == LINK_NOWAIT || !link_sleep(link, stoptime, 0, 1)) {
+				return 0;
+			}
+		} else {
+			return -1;
+		}
+	}
+
+	free(link->unsent);
+	link->unsent = 0;
+	link->unsent_length = link->unsent_sent = 0;
+	return 1;
+}
+
+ssize_t link_write_nowait(struct link *link, const char *data, size_t count)
+{
+	if (!link) {
+		return errno = EINVAL, -1;
+	}
+
+	char *unsent = realloc(link->unsent, link->unsent_length + count);
+	if (!unsent) {
+		return -1;
+	}
+	memcpy(unsent + link->unsent_length, data, count);
+	link->unsent = unsent;
+	link->unsent_length += count;
+
+	if (link_flush_unsent(link, LINK_NOWAIT) < 0) {
+		return -1;
+	}
+	return count;
+}
+
+size_t link_unsent_bytes(struct link *link)
+{
+	return link->unsent_length - link->unsent_sent;
+}
+
 ssize_t link_write(struct link *link, const char *data, size_t count, time_t stoptime)
 {
 	ssize_t total = 0;
@@ -1039,6 +1107,10 @@ ssize_t link_write(struct link *link, const char *data, size_t count, time_t sto
 
 	if (!link)
 		return errno = EINVAL, -1;
+
+	if (link_flush_unsent(link, stoptime) != 1) {
+		return -1;
+	}
 
 	while (count > 0) {
 		chunk = write_aux(link, data, count);
@@ -1145,6 +1217,7 @@ void link_close(struct link *link)
 	if (link) {
 		link_flush_output(link);
 		buffer_free(&link->output_buffer);
+		free(link->unsent);
 
 #ifdef HAS_OPENSSL
 		if (link->ctx) {
@@ -1173,6 +1246,7 @@ void link_close(struct link *link)
 void link_detach(struct link *link)
 {
 	if (link) {
+		free(link->unsent);
 		free(link);
 	}
 }
