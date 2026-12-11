@@ -835,9 +835,9 @@ static void handle_completed_tasks(struct link *manager)
 
 		if (vine_process_is_complete(p)) {
 			if (p->type == VINE_PROCESS_TYPE_LIBRARY) {
-				/* Kill the library process if it completes. */
-				debug(D_VINE, "Library %s task id %d is detected to be failed. Killing it.", p->task->provides_library, p->task->task_id);
-				/* collect the library process here as we need to iterate procs_running */
+				/* A correctly functioning library process should never exit. */
+				/* If it does, do extra handling below after handling completed functions. */
+				debug(D_VINE, "Library %s task id %d exited unexpectedly, treating it as a failure.", p->task->provides_library, p->task->task_id);
 				list_push_tail(failed_libraries, p);
 			} else {
 				reap_process(p, manager);
