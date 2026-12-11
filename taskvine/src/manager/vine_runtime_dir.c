@@ -4,6 +4,7 @@ This software is distributed under the GNU General Public License.
 See the file COPYING for details.
 */
 
+#include <errno.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -87,6 +88,21 @@ char *vine_runtime_directory_create()
 		char *tmp = path_concat(vine_runtime_info_path, runtime_dir);
 		free(runtime_dir);
 		runtime_dir = tmp;
+	}
+
+	/* Managers started in the same second get the same name from the default template.
+	 * When the directory already exists, add the suffix -1, -2, and so on until the name is free.
+	 * Any other failure is left to create_dir() below. */
+	if (!strcmp(vine_runtime_info_template, "%Y-%m-%dT%H%M%S")) {
+		create_dir_parents(runtime_dir, 0755);
+		char *base = xxstrdup(runtime_dir);
+		int suffix = 0;
+		while (mkdir(runtime_dir, 0755) == -1 && errno == EEXIST) {
+			suffix++;
+			free(runtime_dir);
+			runtime_dir = string_format("%s-%d", base, suffix);
+		}
+		free(base);
 	}
 
 	setenv("VINE_RUNTIME_INFO_DIR", runtime_dir, 1);
