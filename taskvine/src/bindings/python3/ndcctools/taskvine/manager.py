@@ -149,8 +149,8 @@ class Manager(object):
 
             ssl_key, ssl_cert = self._setup_ssl(ssl, run_info_path)
 
-            # The default port leaves C to read VINE_PORT, so it takes the path below when VINE_PORT is set.
-            if isinstance(port, int) and port > 0 and not (port == cvine.VINE_DEFAULT_PORT and "VINE_PORT" in os.environ):
+            # With VINE_PORT set, C chooses the port as before.
+            if isinstance(port, int) and port > 0 and "VINE_PORT" not in os.environ:
                 self._taskvine = cvine.vine_ssl_create(port, ssl_key, ssl_cert)
             else:
                 # A range, or 0 for any port, reaches C through the environment. Restore it afterwards, so that
