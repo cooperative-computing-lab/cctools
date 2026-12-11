@@ -604,11 +604,6 @@ void vine_process_kill(struct vine_process *p, vine_result_t result)
 		return;
 	}
 
-	/* Too soon to send another signal to this process. */
-	if (p->kill_timestamp != 0 && (timestamp_get() - p->kill_timestamp) < 5000000) {
-		return;
-	}
-
 	p->kill_timestamp = timestamp_get();
 
 	debug(D_VINE, "terminating task %d pid %d", p->task->task_id, p->pid);
