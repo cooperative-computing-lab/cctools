@@ -938,7 +938,7 @@ Search the processing transfer table to determine if any transfer processes have
 If any have definitively failed, they are removed from the cache.
 */
 
-int vine_cache_check_xfer_files(struct vine_cache *c, struct link *manager)
+void vine_cache_check_xfer_files(struct vine_cache *c, struct link *manager)
 {
 	char *key;
 	void *dummy; // processing_transfers is used as a key set; values are unused.
@@ -967,6 +967,4 @@ int vine_cache_check_xfer_files(struct vine_cache *c, struct link *manager)
 		/* Discard the duplicated key. */
 		free(cachename);
 	}
-
-	return 1;
 }
