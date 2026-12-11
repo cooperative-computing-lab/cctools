@@ -190,6 +190,30 @@ ssize_t link_write(struct link *link, const char *data, size_t length, time_t st
 */
 ssize_t link_putlstring(struct link *link, const char *str, size_t len, time_t stoptime);
 
+/** Write data to a link without blocking.
+The link writes what the socket takes at once and keeps the rest as unsent bytes. Every later write to the link sends
+the unsent bytes first, so they never interleave with other data. Unsent bytes are dropped when the link is closed.
+The caller decides how much to hand over, as the link keeps all of it.
+@param link The link to write.
+@param data A pointer to the data.
+@param length The number of bytes to write.
+@return The length, or less than zero on error.
+*/
+ssize_t link_write_nowait(struct link *link, const char *data, size_t length);
+
+/** Write the unsent bytes left by @ref link_write_nowait.
+@param link The link to flush.
+@param stoptime The time at which to stop, or @ref LINK_NOWAIT to write only what the socket takes at once.
+@return One if no unsent bytes are left, zero if some are, or less than zero on error.
+*/
+int link_flush_unsent(struct link *link, time_t stoptime);
+
+/** Report the unsent bytes left by @ref link_write_nowait.
+@param link The link to examine.
+@return The number of unsent bytes.
+*/
+size_t link_unsent_bytes(struct link *link);
+
 /* Write a C string to a connection. All data is written until finished or an
    error is encountered. It is defined as a macro.
 @param link The link to write.
@@ -234,7 +258,7 @@ ssize_t link_vprintf(struct link *link, time_t stoptime, const char *fmt, va_lis
 @param usec The maximum number of microseconds to wait.
 @param reading Wait for the link to become readable.
 @param writing Wait for the link to become writable.
-@return One if the link becomes readable or writable before the timeout expires, zero otherwise.
+@return @ref LINK_READ, @ref LINK_WRITE, or both for what the link became before the timeout expired, zero otherwise.
 */
 int link_usleep(struct link *link, int usec, int reading, int writing);
 
@@ -245,7 +269,7 @@ int link_usleep_mask(struct link *link, int usec, sigset_t *mask, int reading, i
 @param stoptime The time at which to abort.
 @param reading Wait for the link to become readable.
 @param writing Wait for the link to become writable.
-@return One if the link becomes readable or writable before the timeout expires, zero otherwise.
+@return @ref LINK_READ, @ref LINK_WRITE, or both for what the link became before the timeout expired, zero otherwise.
 */
 int link_sleep(struct link *link, time_t stoptime, int reading, int writing);
 
