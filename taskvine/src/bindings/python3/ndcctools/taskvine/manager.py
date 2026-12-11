@@ -132,8 +132,6 @@ class Manager(object):
         else:
             self._staging_explicit = None
 
-        set_port_range(port)
-
         if status_display_interval and status_display_interval >= 1:
             self._info_widget = JupyterDisplay(interval=status_display_interval)
 
@@ -151,8 +149,19 @@ class Manager(object):
 
             ssl_key, ssl_cert = self._setup_ssl(ssl, run_info_path)
 
-            # use port = 0, as a port range has been set with set_port_range
-            self._taskvine = cvine.vine_ssl_create(0, ssl_key, ssl_cert)
+            # When VINE_PORT is set, C reads it and chooses the port.
+            if isinstance(port, int) and port > 0 and "VINE_PORT" not in os.environ:
+                self._taskvine = cvine.vine_ssl_create(port, ssl_key, ssl_cert)
+            else:
+                # Restore the environment so that processes started later do not inherit the range.
+                previous = {name: os.environ.get(name) for name in ("TCP_LOW_PORT", "TCP_HIGH_PORT")}
+                set_port_range(port)
+                self._taskvine = cvine.vine_ssl_create(0, ssl_key, ssl_cert)
+                for name, value in previous.items():
+                    if value is None:
+                        os.environ.pop(name, None)
+                    else:
+                        os.environ[name] = value
 
             if ssl_key:
                 self._using_ssl = True
