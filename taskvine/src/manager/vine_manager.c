@@ -6093,7 +6093,7 @@ int vine_tune(struct vine_manager *q, const char *name, double value)
 		q->transfer_temps_recovery = !!((int)value);
 
 	} else if (!strcmp(name, "transient-error-interval")) {
-		if (value < 1) {
+		if (value < 0) {
 			q->transient_error_interval = VINE_DEFAULT_TRANSIENT_ERROR_INTERVAL;
 		} else {
 			q->transient_error_interval = value * ONE_SECOND;
