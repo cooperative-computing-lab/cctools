@@ -5060,6 +5060,11 @@ struct vine_task *send_library_to_worker(struct vine_manager *q, struct vine_wor
 		return t;
 	} else {
 		/* if failure, tasks was handled by handle_failure(...) according to result. */
+		if (result == VINE_APP_FAILURE) {
+			/* The library itself could not be sent, so count it as a failed instance. */
+			original->library_failed_count++;
+			original->time_when_last_failure = timestamp_get();
+		}
 		return 0;
 	}
 }
