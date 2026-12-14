@@ -476,6 +476,8 @@ static int do_internal_command(struct vine_cache *c, const char *command, char *
 
 /*
 Transfer a single input file from a url to the local transfer path via curl.
+-f Fail on HTTP errors such as 404 or 500. Otherwise curl saves the error page
+   as the input file and exits with success, and the task runs on it.
 -s Do not show progress bar.  (Also disables errors.)
 -S Show errors.
 -L Follow redirects as needed.
