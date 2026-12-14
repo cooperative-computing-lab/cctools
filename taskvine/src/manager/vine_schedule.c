@@ -37,7 +37,7 @@ int check_fixed_location_worker(struct vine_manager *m, struct vine_worker_info 
 		LIST_ITERATE(t->input_mounts, mt)
 		{
 			if (mt->flags & VINE_FIXED_LOCATION) {
-				replica = hash_table_lookup(w->current_files, mt->file->cached_name);
+				replica = hash_table_lookup(w->current_replicas, mt->file->cached_name);
 				if (!replica) {
 					all_present = 0;
 					break;
@@ -138,7 +138,7 @@ int check_worker_have_enough_disk_with_inputs(struct vine_manager *q, struct vin
 	struct vine_mount *m;
 	LIST_ITERATE(t->input_mounts, m)
 	{
-		if (!hash_table_lookup(w->current_files, m->file->cached_name)) {
+		if (!hash_table_lookup(w->current_replicas, m->file->cached_name)) {
 			missing += m->file->size;
 		}
 	}
