@@ -600,12 +600,12 @@ static batch_queue_id_t batch_queue_k8s_wait(struct batch_queue *q,
 		// 3. Iterate the running pods, execute tasks that have container ready
 		char *curr_pod_id;
 		int retry_get_pod_status = 0;
-		list_first_item(running_pod_lst);
 		debug(D_BATCH, "there are %d of running pods", list_size(running_pod_lst));
 		debug(D_BATCH, "there are %d of terminating pods", list_size(terminating_pod_lst));
 		debug(D_BATCH, "there are %d of creating pods", list_size(creating_pod_lst));
-		while ((curr_pod_id = (char *)list_next_item(running_pod_lst))) {
 
+		LIST_ITERATE(running_pod_lst, curr_pod_id)
+		{
 			char *get_log_cmd = string_format("kubectl exec %s -- tail -1 %s.log",
 					curr_pod_id,
 					curr_pod_id);
@@ -718,10 +718,9 @@ static int batch_queue_k8s_free(struct batch_queue *q)
 	system(cmd_rm_tmp_files);
 
 	if (k8s_job_info_table) {
-		int iteration;
 		uint64_t job_id;
 		k8s_job_info *info;
-		ITABLE_ITERATE(k8s_job_info_table, iteration, job_id, info)
+		ITABLE_ITERATE(k8s_job_info_table, job_id, info)
 		{
 			delete_k8s_job_info(info);
 		}
