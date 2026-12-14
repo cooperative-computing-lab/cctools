@@ -132,8 +132,7 @@ static struct vine_worker_info *get_best_dest_worker(struct vine_manager *q, str
 
 	char *key;
 	struct vine_worker_info *w;
-	int iteration;
-	HASH_TABLE_ITERATE(q->worker_table, iteration, key, w)
+	HASH_TABLE_ITERATE(q->worker_table, key, w)
 	{
 		/* skip if the worker cannot participate in peer transfers */
 		if (!worker_can_peer_transfer(w)) {
@@ -217,12 +216,12 @@ message from the manager. However, we do not accept DELETING replicas, as they
 indicate the source worker has already been sent an unlink request—any subsequent
 cache-update or cache-invalid events will lead to deletion.
 
-If the file's state is not CREATED, we need to wait for the producer task to
+If the file's state is not AVAILABLE, we need to wait for the producer task to
 complete before checking for replicas.
 */
 int vine_temp_exists_somewhere(struct vine_manager *q, struct vine_file *f)
 {
-	if (!q || !f || f->type != VINE_TEMP || f->state != VINE_FILE_STATE_CREATED) {
+	if (!q || !f || f->type != VINE_TEMP || f->state != VINE_FILE_STATE_AVAILABLE) {
 		return 0;
 	}
 
@@ -251,7 +250,7 @@ ignored. A lower priority value gives preference to scarcer replicas.
 */
 int vine_temp_queue_for_replication(struct vine_manager *q, struct vine_file *f)
 {
-	if (!q || !f || f->type != VINE_TEMP || f->state != VINE_FILE_STATE_CREATED) {
+	if (!q || !f || f->type != VINE_TEMP || f->state != VINE_FILE_STATE_AVAILABLE) {
 		return 0;
 	}
 
@@ -299,7 +298,7 @@ int vine_temp_start_replication(struct vine_manager *q)
 			break;
 		}
 		/* skip and discard the replication if the file is not valid */
-		if (!f || f->type != VINE_TEMP || f->state != VINE_FILE_STATE_CREATED) {
+		if (!f || f->type != VINE_TEMP || f->state != VINE_FILE_STATE_AVAILABLE) {
 			continue;
 		}
 
@@ -377,8 +376,7 @@ void vine_temp_clean_redundant_replicas(struct vine_manager *q, struct vine_file
 
 		uint64_t task_id;
 		struct vine_task *task;
-		int iteration;
-		ITABLE_ITERATE(source_worker->current_tasks, iteration, task_id, task)
+		ITABLE_ITERATE(source_worker->current_tasks, task_id, task)
 		{
 			struct vine_mount *input_mount;
 			LIST_ITERATE(task->input_mounts, input_mount)
@@ -432,8 +430,7 @@ void vine_temp_shift_disk_load(struct vine_manager *q, struct vine_worker_info *
 
 	char *key;
 	struct vine_worker_info *w = NULL;
-	int iteration;
-	HASH_TABLE_ITERATE(q->worker_table, iteration, key, w)
+	HASH_TABLE_ITERATE(q->worker_table, key, w)
 	{
 		/* skip if the worker cannot participate in peer transfers */
 		if (!worker_can_peer_transfer(w)) {

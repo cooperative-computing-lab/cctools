@@ -134,11 +134,12 @@ int vine_current_transfers_set_failure(struct vine_manager *q, char *id, const c
 
 	struct vine_worker_info *source_worker = p->source_worker;
 	struct vine_worker_info *dest_worker = p->dest_worker;
+	char *source_url = p->source_url;
 
 	/* If p is valid, the elements of p should always be valid, because a failed worker causes the transfer record to be removed,
 	 * not nulled out. This shouldn't happen, but we check and emit an error just in case. */
 	if (!source_worker || !dest_worker) {
-		if (!source_worker) {
+		if (!source_worker && !source_url) {
 			debug(D_ERROR, "%s: transfer record for file %s with id %s is found, but source worker is null", __func__, cachename, id);
 		}
 		if (!dest_worker) {
@@ -197,10 +198,9 @@ int vine_current_transfers_url_in_use(struct vine_manager *q, const char *source
 {
 	char *id;
 	struct vine_transfer_pair *t;
-	int iteration;
 
 	int c = 0;
-	HASH_TABLE_ITERATE(q->current_transfer_table, iteration, id, t)
+	HASH_TABLE_ITERATE(q->current_transfer_table, id, t)
 	{
 		/* Each transfer owns a copy of its source URL, so compare contents. */
 		if (source && t->source_url && !strcmp(source, t->source_url)) {
@@ -225,9 +225,8 @@ int vine_current_transfers_wipe_worker(struct vine_manager *q, struct vine_worke
 
 	char *id;
 	struct vine_transfer_pair *t;
-	int iteration;
 
-	HASH_TABLE_ITERATE(q->current_transfer_table, iteration, id, t)
+	HASH_TABLE_ITERATE(q->current_transfer_table, id, t)
 	{
 		if (t->dest_worker == w || t->source_worker == w) {
 			list_push_tail(ids_to_remove, xxstrdup(id));
@@ -252,10 +251,9 @@ void vine_current_transfers_print_table(struct vine_manager *q)
 	char *id;
 	struct vine_transfer_pair *t;
 	struct vine_worker_info *w;
-	int iteration;
 
 	debug(D_VINE, "-----------------TRANSFER-TABLE--------------------");
-	HASH_TABLE_ITERATE(q->current_transfer_table, iteration, id, t)
+	HASH_TABLE_ITERATE(q->current_transfer_table, id, t)
 	{
 		w = t->source_worker;
 		if (w) {

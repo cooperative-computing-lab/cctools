@@ -89,6 +89,9 @@ struct vine_process *vine_process_create(struct vine_task *task, vine_process_ty
 	p->task = task;
 	p->type = type;
 
+	/* A completed process is presumed successful until overwritten with some other reason. */
+	p->result = VINE_RESULT_SUCCESS;
+
 	/* Invalid pid indicating that this process has not yet started. */
 	p->pid = 0;
 
@@ -223,8 +226,12 @@ static void set_resources_vars(struct vine_process *p)
 After a process exit has been observed, record the completion in the process structure.
 */
 
-static void vine_process_complete(struct vine_process *p, int status)
+void vine_process_mark_complete(struct vine_process *p, int status)
 {
+	p->execution_end = timestamp_get();
+
+	/* Do not set p->result here: the completion reason may have been set prior to process exit. */
+
 	if (!WIFEXITED(status)) {
 		p->exit_code = WTERMSIG(status);
 		debug(D_VINE, "task %d (pid %d) exited abnormally with signal %d", p->task->task_id, p->pid, p->exit_code);
@@ -232,6 +239,35 @@ static void vine_process_complete(struct vine_process *p, int status)
 		p->exit_code = WEXITSTATUS(status);
 		debug(D_VINE, "task %d (pid %d) exited normally with exit code %d", p->task->task_id, p->pid, p->exit_code);
 	}
+
+	/* Mark the pid no longer valid, so that we don't accidentally kill someone else. */
+	p->pid = 0;
+}
+
+/* After a function call is observed complete from a library, make it complete in the structure. */
+
+void vine_process_mark_function_complete(struct vine_process *p, int exit_code)
+{
+	p->execution_end = timestamp_get();
+	p->result = VINE_RESULT_SUCCESS;
+	p->exit_code = exit_code;
+	debug(D_VINE, "task %d (function call) exited normally with exit code %d", p->task->task_id, p->exit_code);
+}
+
+/*
+Mark a process complete without passing through the running state.
+This reflects a process that never executed,
+for various failure reasons described by the result parameter.
+*/
+
+void vine_process_mark_complete_without_running(struct vine_process *p, vine_result_t result)
+{
+	p->execution_start = p->execution_end = timestamp_get();
+	p->result = result;
+
+	/* The exit code is only valid if result==VINE_SUCCESS */
+	/* But set it to a failure here anyway incase the result is overlooked. */
+	p->exit_code = 1;
 }
 
 /*
@@ -441,12 +477,12 @@ Returns true if complete, false otherwise.
 
 int vine_process_is_complete(struct vine_process *p)
 {
-	/* A function call doesn't have a Unix process to check. */
+	/* A running function call doesn't have a Unix process to check. */
 	if (p->type == VINE_PROCESS_TYPE_FUNCTION) {
 		return 0;
 	}
 
-	/* Invalid pid means the process was never started. */
+	/* A process that is not currently running cannot be complete. */
 	if (p->pid == 0) {
 		return 0;
 	}
@@ -455,7 +491,7 @@ int vine_process_is_complete(struct vine_process *p)
 	int status;
 	int result = wait4(p->pid, &status, WNOHANG, &p->rusage);
 	if (result == p->pid) {
-		vine_process_complete(p, status);
+		vine_process_mark_complete(p, status);
 		return 1;
 	} else {
 		return 0;
@@ -469,12 +505,12 @@ Return true if the process was found, false otherwise,
 
 int vine_process_wait(struct vine_process *p)
 {
-	/* A function call cannot be waited for directly. */
+	/* A running function call cannot be waited for directly. */
 	if (p->type == VINE_PROCESS_TYPE_FUNCTION) {
 		return 0;
 	}
 
-	/* Invalid pid means the process was never started. */
+	/* A process that is not currently running cannot be complete. */
 	if (p->pid == 0) {
 		return 0;
 	}
@@ -483,7 +519,7 @@ int vine_process_wait(struct vine_process *p)
 		int status;
 		pid_t pid = waitpid(p->pid, &status, 0);
 		if (pid == p->pid) {
-			vine_process_complete(p, status);
+			vine_process_mark_complete(p, status);
 			return 1;
 		} else if (pid < 0 && errno == EINTR) {
 			continue;
@@ -546,44 +582,47 @@ int vine_process_library_get_result(struct vine_process *p, uint64_t *done_task_
 
 /*
 Send a kill signal to a running process.
+A process kill always has a reason, reflected in the result code.
 Note that the process must still be waited-for to collect its final disposition.
+This function can be called multiple times to send periodic signals.
 */
 
-void vine_process_kill(struct vine_process *p)
+void vine_process_kill(struct vine_process *p, vine_result_t result)
 {
+	/* Logical-or the failure reason, because there may be multiple. */
+	p->result |= result;
+
 	/* XXX A function call cannot (yet) be killed directly. */
 	/* This could be implemented by sending a message to the library process. */
 	if (p->type == VINE_PROCESS_TYPE_FUNCTION) {
 		return;
 	}
 
-	/* If vine_process_executed was never called, p->pid will be invalid. */
+	/* Cannot send a kill to a process that never started or is already complete. */
 	if (p->pid == 0) {
-		debug(D_VINE, "task %d was never started", p->task->task_id);
+		debug(D_VINE, "task %d is not currently running", p->task->task_id);
 		return;
 	}
 
-	// make sure a few seconds have passed since child process was created to avoid sending a signal
-	// before it has been fully initialized. Else, the signal sent to that process gets lost.
-	timestamp_t elapsed_time_execution_start = timestamp_get() - p->execution_start;
-
-	if (elapsed_time_execution_start / 1000000 < 3)
-		sleep(3 - (elapsed_time_execution_start / 1000000));
+	p->kill_timestamp = timestamp_get();
 
 	debug(D_VINE, "terminating task %d pid %d", p->task->task_id, p->pid);
 
 	// Send signal to process group of child which is denoted by -ve value of child pid.
 	// This is done to ensure delivery of signal to processes forked by the child.
 	kill((-1 * p->pid), SIGKILL);
+
+	/* Note that the process is not considered complete until wait succeeds. */
 }
 
-/*
-Send a kill signal to a running process, and then wait for it to exit.
-*/
-
-int vine_process_kill_and_wait(struct vine_process *p)
+int vine_process_kill_in_progress(struct vine_process *p)
 {
-	vine_process_kill(p);
+	return p->kill_timestamp != 0;
+}
+
+int vine_process_kill_and_wait(struct vine_process *p, vine_result_t result)
+{
+	vine_process_kill(p, result);
 	return vine_process_wait(p);
 }
 

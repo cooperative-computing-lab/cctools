@@ -438,12 +438,11 @@ to pass to the worker.  The returned string must be freed.
 
 static char * make_features_string( struct hash_table *features_table )
 {
-	int iteration;
 	char *str = strdup("");
 
 	char *key;
 	void *value;
-	HASH_TABLE_ITERATE(features_table, iteration, key, value) {
+	HASH_TABLE_ITERATE(features_table, key, value) {
 		char * newstr = string_format("%s --feature \"%s\"",str,key);
 		free(str);
 		str = newstr;
@@ -608,7 +607,7 @@ void wait_all_workers( struct batch_queue *queue, struct itable *job_table, time
 	debug(D_WQ,"waiting for workers to exit...");
 	while(itable_size(job_table)) {
 		struct batch_job_info info;
-		uint64_t jobid = batch_queue_wait_timeout(queue,&info,stoptime);
+		batch_queue_id_t jobid = batch_queue_wait_timeout(queue,&info,stoptime);
 		if(jobid>0) {
 			debug(D_WQ,"worker job %"PRId64" completed",jobid);
 			itable_remove(job_table,jobid);
@@ -621,13 +620,12 @@ void wait_all_workers( struct batch_queue *queue, struct itable *job_table, time
 
 void remove_all_workers( struct batch_queue *queue, struct itable *job_table, batch_queue_remove_mode_t mode )
 {
-	int iteration;
 	uint64_t jobid;
 	void *value;
 
 	debug(D_WQ,"removing all workers...");
 
-		ITABLE_ITERATE(job_table, iteration, jobid, value) {
+		ITABLE_ITERATE(job_table, jobid, value) {
 		debug(D_WQ,"removing worker job %"PRId64,jobid);
 		batch_queue_remove(queue,jobid,mode);
 	}

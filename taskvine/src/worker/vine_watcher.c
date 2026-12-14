@@ -22,6 +22,8 @@ See the file COPYING for details.
 #include <sys/stat.h>
 #include <unistd.h>
 
+__attribute__((format(printf, 2, 3))) void send_message(struct link *l, const char *fmt, ...);
+
 /*
 The watcher keeps a linked list of files that must be watched.
 For each one, it tracks the path and size (obviously) but also
@@ -184,7 +186,7 @@ int vine_watcher_send_changes(struct vine_watcher *w, struct link *manager, time
 				}
 
 				lseek(fd, offset, SEEK_SET);
-				link_printf(manager, stoptime, "update %" PRId64 " %s %" PRId64 " %" PRId64 "\n", e->task_id, e->logical_path, offset, length);
+				send_message(manager, "update %" PRId64 " %s %" PRId64 " %" PRId64 "\n", e->task_id, e->logical_path, offset, length);
 				int actual = link_stream_from_fd(manager, fd, length, stoptime);
 				close(fd);
 				if (actual != length)
