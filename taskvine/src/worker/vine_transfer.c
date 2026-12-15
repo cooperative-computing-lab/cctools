@@ -11,6 +11,7 @@ See the file COPYING for details.
 #include "debug.h"
 #include "host_disk_info.h"
 #include "link.h"
+#include "macros.h"
 #include "path.h"
 #include "stringtools.h"
 #include "trash.h"
@@ -29,6 +30,34 @@ See the file COPYING for details.
 
 __attribute__((format(printf, 2, 3))) void send_message(struct link *l, const char *fmt, ...);
 int recv_message(struct link *l, char *line, int length, time_t stoptime);
+
+/* Totals of the peer transfers this process has received, inherited by forked children. */
+
+static int64_t peer_transfer_bytes = 0;
+static timestamp_t peer_transfer_usecs = 0;
+
+void vine_transfer_add_peer_stats(int64_t bytes, timestamp_t usecs)
+{
+	peer_transfer_bytes += bytes;
+	peer_transfer_usecs += usecs;
+}
+
+/*
+Mirror vine_manager_transfer_time(): assume the observed average rate, or 1 MB/s
+with less than one second of history, and fail a transfer that runs 10x slower,
+but allow at least 60 seconds.
+*/
+
+time_t vine_transfer_stoptime(int64_t size)
+{
+	double rate = 1 * MEGABYTE;
+	if (peer_transfer_usecs > 1000000) {
+		rate = 1000000.0 * peer_transfer_bytes / peer_transfer_usecs;
+	}
+
+	int64_t timeout = MAX(60, size / (rate / 10));
+	return time(0) + timeout;
+}
 
 /*
 This module implements the streaming directory transfer,

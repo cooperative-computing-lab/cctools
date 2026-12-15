@@ -570,13 +570,11 @@ static int do_worker_transfer(struct vine_cache *c, struct vine_cache_file *f, c
 		}
 	}
 
-	/* XXX A fixed timeout of 900 certainly can't be right! */
-
 	char *transfer_dir = vine_cache_transfer_path(c, ".");
 	int64_t totalsize;
 	int mode, mtime;
 
-	if (!vine_transfer_request_any(worker_link, source_path, transfer_dir, &totalsize, &mode, &mtime, time(0) + 900, error_message)) {
+	if (!vine_transfer_request_any(worker_link, source_path, transfer_dir, &totalsize, &mode, &mtime, vine_transfer_stoptime(f->size), error_message)) {
 		if (error_message && *error_message == NULL) {
 			*error_message = string_format("Could not transfer file from %s", f->source);
 		}
@@ -832,6 +830,9 @@ static void vine_cache_check_outputs(struct vine_cache *c, struct vine_cache_fil
 		if (vine_cache_file_measure_metadata(transfer_path, &mode, &size, &mtime)) {
 			debug(D_VINE, "cache: created %s with size %lld in %lld usec", cachename, (long long)size, (long long)transfer_time);
 			if (vine_cache_add_file(c, cachename, transfer_path, f->cache_level, mode, size, mtime, f->start_time, transfer_time, manager)) {
+				if (f->cache_type == VINE_CACHE_TRANSFER && strncmp(f->source, "worker", 6) == 0) {
+					vine_transfer_add_peer_stats(size, transfer_time);
+				}
 				f->status = VINE_CACHE_STATUS_READY;
 			} else {
 				debug(D_VINE, "cache: unable to move %s to %s: %s\n", transfer_path, cache_path, strerror(errno));
