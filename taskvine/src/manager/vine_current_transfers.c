@@ -193,6 +193,13 @@ void vine_current_transfers_set_success(struct vine_manager *q, char *id)
 	}
 }
 
+// return true if a transfer fetches its file from its origin rather than from another worker
+int vine_current_transfers_from_origin(struct vine_manager *q, const char *id)
+{
+	struct vine_transfer_pair *p = hash_table_lookup(q->current_transfer_table, id);
+	return p && !p->source_worker;
+}
+
 // count the number transfers coming from a specific remote url (not a worker)
 int vine_current_transfers_url_in_use(struct vine_manager *q, const char *source)
 {

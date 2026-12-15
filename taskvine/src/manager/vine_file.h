@@ -31,6 +31,7 @@ This module is private to the manager and should not be invoked by the end user.
 */
 
 #include "taskvine.h"
+#include "timestamp.h"
 
 #include <sys/types.h>
 
@@ -55,6 +56,8 @@ struct vine_file {
 	int original_producer_task_id;   // For temp files, the task ID of the original task that produces this file.
 	struct vine_worker_info *source_worker; // if this is a substitute file, attach the worker serving it. 
 	int change_message_shown; // True if error message already shown.
+	int origin_failures; // Failures to fetch this url or mini task from its origin since a worker last had it.
+	timestamp_t time_of_origin_failure; // When the last counted origin failure happened.
 	int refcount;       // Number of references from a task object, delete when zero.
 };
 

@@ -108,6 +108,9 @@ See the file COPYING for details.
 /* Default value before disconnecting a worker that keeps forsaking tasks without any completions */
 #define VINE_DEFAULT_MAX_FORSAKEN_PER_WORKER 10
 
+/* Number of times in a row a url or mini task can fail at its origin before tasks that need it return as input missing. */
+#define VINE_MAX_ORIGIN_FAILURES 3
+
 /* Default value for maximum size of standard output from task.  (If larger, send to a separate file.) */
 #define MAX_TASK_STDOUT_STORAGE (1 * GIGABYTE)
 
@@ -476,6 +479,7 @@ static vine_msg_code_t handle_cache_update(struct vine_manager *q, struct vine_w
 		if (f) {
 			/* We now know the size of the file. */
 			f->size = size;
+			f->origin_failures = 0;
 
 			/* If the replica's type was a URL, it means the manager expected the destination worker to download it
 			 * from elsewhere. Now that it's physically present, we can resolve its type back to the original. */
@@ -501,6 +505,36 @@ static vine_msg_code_t handle_cache_update(struct vine_manager *q, struct vine_w
 	return VINE_MSG_PROCESSED;
 }
 
+/* Return true if a cache-invalid reports that a url or mini task failed at its origin. A copy from another worker,
+ * or a file the manager asked the worker to remove, did not fail at its origin. */
+static int failed_at_origin(struct vine_manager *q, struct vine_worker_info *w, struct vine_file *f, const char *transfer_id)
+{
+	if (!f || (f->type != VINE_URL && f->type != VINE_MINI_TASK)) {
+		return 0;
+	}
+	struct vine_file_replica *replica = vine_file_replica_table_lookup(w, f->cached_name);
+	if (replica && replica->state == VINE_FILE_REPLICA_STATE_DELETING) {
+		return 0;
+	}
+	/* A mini task did not fail by itself if one of its inputs did not arrive. */
+	if (f->type == VINE_MINI_TASK) {
+		struct vine_mount *m;
+		LIST_ITERATE(f->mini_task->input_mounts, m)
+		{
+			replica = vine_file_replica_table_lookup(w, m->file->cached_name);
+			if (!replica || replica->state != VINE_FILE_REPLICA_STATE_READY) {
+				return 0;
+			}
+		}
+	}
+	/* Without a transfer id the worker made the file itself, as a mini task does. A transfer record stays in the
+	 * table until this message removes it, or until its worker is removed, after which no message arrives. */
+	if (!transfer_id[0]) {
+		return 1;
+	}
+	return vine_current_transfers_from_origin(q, transfer_id);
+}
+
 /*
 A cache-invalid message coming from the worker means that a requested
 remote transfer or command did not succeed, and the intended file is
@@ -514,7 +548,7 @@ set up their own input sandboxes.
 static vine_msg_code_t handle_cache_invalid(struct vine_manager *q, struct vine_worker_info *w, const char *line)
 {
 	char cachename[VINE_LINE_MAX];
-	char transfer_id[VINE_LINE_MAX];
+	char transfer_id[VINE_LINE_MAX] = "";
 	int length;
 
 	/* The third field (transfer_id) is optional. */
@@ -536,6 +570,18 @@ static vine_msg_code_t handle_cache_invalid(struct vine_manager *q, struct vine_
 
 		message[length] = 0;
 		debug(D_VINE, "%s (%s) invalidated %s with error: %s", w->hostname, w->addrport, cachename, message);
+
+		/* Count a failure of a url or mini task at its origin. Failures within one transient error interval count once,
+		 * so a short outage seen by many tasks at the same time does not fail them all. */
+		struct vine_file *f = hash_table_lookup(q->file_table, cachename);
+		timestamp_t now = timestamp_get();
+		if (failed_at_origin(q, w, f, transfer_id) && now >= f->time_of_origin_failure + q->transient_error_interval) {
+			f->origin_failures++;
+			f->time_of_origin_failure = now;
+			if (f->origin_failures == VINE_MAX_ORIGIN_FAILURES) {
+				notice(D_VINE, "%s failed %d times in a row at its origin, so tasks that need it return as input missing, and the last error was %s", f->source, f->origin_failures, message);
+			}
+		}
 		free(message);
 
 		process_replica_on_event(q, w, cachename, VINE_FILE_REPLICA_STATE_TRANSITION_EVENT_CACHE_INVALID);
@@ -552,7 +598,6 @@ static vine_msg_code_t handle_cache_invalid(struct vine_manager *q, struct vine_
 		/* Respond to a missing replica notification by re-queuing the corresponding file
 		 * for replication. If the replica does not have any ready source, it will be silently
 		 * discarded in the replication phase. */
-		struct vine_file *f = hash_table_lookup(q->file_table, cachename);
 		vine_temp_queue_for_replication(q, f);
 
 		/* Successfully processed this message. */
@@ -1542,6 +1587,30 @@ static int fetch_outputs_from_worker(struct vine_manager *q, struct vine_worker_
 	return 1;
 }
 
+/* Determine whether an input of a task keeps failing at its origin. */
+static int has_failed_origin_input(struct vine_manager *q, struct vine_task *t)
+{
+	struct vine_mount *m;
+	LIST_ITERATE(t->input_mounts, m)
+	{
+		struct vine_file *f = m->file;
+
+		/* A url or mini task that keeps failing at its origin cannot be made, nor can a mini task whose input is missing. */
+		int failed = f->origin_failures >= VINE_MAX_ORIGIN_FAILURES || (f->type == VINE_MINI_TASK && has_failed_origin_input(q, f->mini_task));
+		if (!failed) {
+			continue;
+		}
+
+		/* A file that cannot be made is still not missing if some worker already has it. */
+		if (vine_file_replica_table_count_replicas(q, f->cached_name, VINE_FILE_REPLICA_STATE_READY)) {
+			continue;
+		}
+
+		return 1;
+	}
+	return 0;
+}
+
 /*
 Retrieve task that cannot run for unfixable policy reasons,
 such as exceeded the absolute end time, no library task available, etc.
@@ -1562,6 +1631,9 @@ static int retrieve_ready_task(struct vine_manager *q, struct vine_task *t, doub
 	} else if (t->needs_library && !hash_table_lookup(q->library_templates, t->needs_library)) {
 		debug(D_VINE, "task %d does not match any submitted library named \"%s\"", t->task_id, t->needs_library);
 		result = VINE_RESULT_MISSING_LIBRARY;
+	} else if (has_failed_origin_input(q, t)) {
+		debug(D_VINE, "task %d has an input that keeps failing at its origin", t->task_id);
+		result = VINE_RESULT_INPUT_MISSING;
 	}
 	if (q->fixed_location_in_queue && t->has_fixed_locations) {
 		if (!vine_schedule_check_fixed_location(q, t)) {
@@ -3684,6 +3756,7 @@ static int send_one_task_with_cr(struct vine_manager *q, struct skip_list_cursor
 			// task was "retrieved" because its ending time
 			// or because it does not have a needed fixed location input file
 			// or because it does not have a needed library task
+			// or because an input keeps failing at its origin
 			task_unready = 1;
 			continue;
 		}
