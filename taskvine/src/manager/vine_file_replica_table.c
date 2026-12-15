@@ -24,13 +24,13 @@ See the file COPYING for details.
 // add a file to the remote file table.
 int vine_file_replica_table_insert(struct vine_manager *m, struct vine_worker_info *w, const char *cachename, struct vine_file_replica *replica)
 {
-	if (hash_table_lookup(w->current_files, cachename)) {
+	if (hash_table_lookup(w->current_replicas, cachename)) {
 		return 0;
 	}
 
 	double prev_available = w->resources->disk.total - BYTES_TO_MEGABYTES(w->inuse_cache);
 
-	hash_table_insert(w->current_files, cachename, replica);
+	hash_table_insert(w->current_replicas, cachename, replica);
 	w->inuse_cache += replica->size;
 
 	if (prev_available >= m->current_max_worker->disk) {
@@ -57,11 +57,11 @@ struct vine_file_replica *vine_file_replica_table_remove(struct vine_manager *m,
 		return 0;
 	}
 
-	if (!hash_table_lookup(w->current_files, cachename)) {
+	if (!hash_table_lookup(w->current_replicas, cachename)) {
 		return 0;
 	}
 
-	struct vine_file_replica *replica = hash_table_remove(w->current_files, cachename);
+	struct vine_file_replica *replica = hash_table_remove(w->current_replicas, cachename);
 	if (replica) {
 		w->inuse_cache -= replica->size;
 	}
@@ -88,7 +88,7 @@ struct vine_file_replica *vine_file_replica_table_remove(struct vine_manager *m,
 // lookup a file in posession of a specific worker
 struct vine_file_replica *vine_file_replica_table_lookup(struct vine_worker_info *w, const char *cachename)
 {
-	return hash_table_lookup(w->current_files, cachename);
+	return hash_table_lookup(w->current_replicas, cachename);
 }
 
 // count the number of in-cluster replicas of a file
@@ -134,7 +134,7 @@ struct vine_worker_info *vine_file_replica_table_find_worker(struct vine_manager
 			continue;
 		}
 
-		if ((replica = hash_table_lookup(peer->current_files, cachename)) && replica->state == VINE_FILE_REPLICA_STATE_READY) {
+		if ((replica = hash_table_lookup(peer->current_replicas, cachename)) && replica->state == VINE_FILE_REPLICA_STATE_READY) {
 			int current_transfers = peer->outgoing_xfer_counter;
 			if (current_transfers < q->worker_source_max_transfers) {
 				peer_selected = peer;
@@ -162,7 +162,7 @@ int vine_file_replica_table_count_replicas(struct vine_manager *q, const char *c
 		int iteration;
 		SET_ITERATE(workers, iteration, w)
 		{
-			r = hash_table_lookup(w->current_files, cachename);
+			r = hash_table_lookup(w->current_replicas, cachename);
 			if (r && r->state == state) {
 				count++;
 			}

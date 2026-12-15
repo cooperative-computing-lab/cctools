@@ -331,7 +331,7 @@ static void handle_idle_disconnect_request(struct vine_manager *q, struct vine_w
 
 	/* First check to see if this worker has any unique files that should not be lost. */
 
-	HASH_TABLE_ITERATE(w->current_files, cachename, replica)
+	HASH_TABLE_ITERATE(w->current_replicas, cachename, replica)
 	{
 		if (replica->type == VINE_TEMP) {
 			int c = vine_file_replica_table_count_replicas(q, cachename, VINE_FILE_REPLICA_STATE_READY);
@@ -995,17 +995,19 @@ void vine_update_catalog(struct vine_manager *m)
 
 static void cleanup_worker_files(struct vine_manager *q, struct vine_worker_info *w)
 {
-	if (!q || !w || hash_table_size(w->current_files) < 1) {
+	if (!q || !w || hash_table_size(w->current_replicas) < 1) {
 		return;
 	}
 
 	/* get the list of cached files before they are removed by worker disconnect */
 	char *cachename = NULL;
-	struct vine_file *f;
+	struct vine_file_replica *replica;
 
-	HASH_TABLE_ITERATE_SNAPSHOT(w->current_files, cachename, f)
+	HASH_TABLE_ITERATE_SNAPSHOT(w->current_replicas, cachename, replica)
 	{
-		delete_worker_file(q, w, cachename, f->cache_level, VINE_CACHE_LEVEL_WORKFLOW);
+		struct vine_file *f = hash_table_lookup(q->file_table, cachename);
+
+		delete_worker_file(q, w, cachename, replica->cache_level, VINE_CACHE_LEVEL_WORKFLOW);
 
 		/* clean up worker replicas from the replica table, because deleting a CREATING replica will result in its
 		 * state being DELETING, and deleting a DELETING replica does not change its state, so we need to manually
@@ -1129,7 +1131,7 @@ static void recall_worker_lost_temp_files(struct vine_manager *q, struct vine_wo
 	debug(D_VINE, "Recalling worker %s's temp files", w->hostname);
 
 	// Iterate over files we want might want to recover
-	HASH_TABLE_ITERATE(w->current_files, cached_name, info)
+	HASH_TABLE_ITERATE(w->current_replicas, cached_name, info)
 	{
 		/* Respond to a data loss due to worker removal by re-queuing the corresponding file
 		 * for replication. If the replica does not have any ready source, it will be silently
