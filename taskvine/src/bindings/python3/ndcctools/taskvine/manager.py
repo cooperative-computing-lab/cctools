@@ -1000,6 +1000,7 @@ class Manager(object):
     # - "keepalive-interval" Set the minimum number of seconds to wait before sending new keepalive checks to workers. (default=300)
     # - "keepalive-timeout" Set the minimum number of seconds to wait for a keepalive response from worker before marking it as dead. (default=30)
     # - "long-timeout" Set the minimum timeout in seconds when sending a large message to a single worker. (default=3600)
+    # - "max-origin-failures" Number of times in a row a url or mini task can fail at its origin before tasks that need it return as input missing. Failures within one transient-error-interval count as one. (default=3)
     # - "max-retrievals" Sets the max number of tasks to retrieve per manager wait(). If less than 1, the manager prefers to retrieve all completed tasks before dispatching new tasks to workers. (default=1)
     # - "min-transfer-timeout" Set the minimum number of seconds to wait for files to be transferred to or from a worker. (default=10)
     # - "monitor-interval" Parameter to change how frequently the resource monitor records resource consumption of a task in a times series, if this feature is enabled. See @ref enable_monitoring.
