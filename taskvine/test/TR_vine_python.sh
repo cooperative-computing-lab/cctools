@@ -45,38 +45,7 @@ prepare()
 
 run()
 {
-	( ${CCTOOLS_PYTHON_TEST_EXEC} vine_python.py $PORT_FILE; echo $? > $STATUS_FILE ) &
-
-	# wait at most 15 seconds for vine to find a port.
-	wait_for_file_creation $PORT_FILE 15
-
-	run_taskvine_worker $PORT_FILE worker.log
-
-	# wait for vine to exit.
-	wait_for_file_creation $STATUS_FILE 30
-
-	# retrieve exit status
-	status=$(cat $STATUS_FILE)
-	if [ $status -ne 0 ]
-	then
-		# display log files in case of failure.
-        logfile=$(latest_vine_debug_log)
-		if [ -f ${logfile}  ]
-		then
-			echo "master log:"
-            cat ${logfile}
-		fi
-
-		if [ -f worker.log  ]
-		then
-			echo "worker log:"
-			cat worker.log
-		fi
-
-		exit 1
-	fi
-
-	exit 0
+	${CCTOOLS_PYTHON_TEST_EXEC} vine_python.py $PORT_FILE; echo $? > $STATUS_FILE
 }
 
 clean()
