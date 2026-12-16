@@ -588,6 +588,7 @@ static int submit_worker( struct batch_queue *queue )
 	struct batch_job *task = batch_job_create(queue);
 	
 	batch_job_set_command(task,cmd);
+	batch_job_set_envlist(task,batch_env);
 	batch_job_add_input_file(task,worker_command,0);
 	
 	if(resources) {
