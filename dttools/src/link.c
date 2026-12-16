@@ -206,28 +206,35 @@ static int link_internal_sleep(struct link *link, struct timeval *timeout, sigse
 	}
 
 	if (reading && link->buffer_length) {
-		return 1;
+		return LINK_READ;
 	}
 
 	while (1) {
 		pfd.fd = link->fd;
 		pfd.revents = 0;
 
-		if (reading)
-			pfd.events = POLLIN;
-		if (writing)
-			pfd.events = POLLOUT;
+		pfd.events = 0;
+		if (reading) {
+			pfd.events |= POLLIN;
+		}
+		if (writing) {
+			pfd.events |= POLLOUT;
+		}
 
 		sigprocmask(SIG_UNBLOCK, mask, &cmask);
 		result = poll(&pfd, 1, msec);
 		sigprocmask(SIG_SETMASK, &cmask, NULL);
 
 		if (result > 0) {
+			int ready = 0;
 			if (reading && (pfd.revents & POLLIN)) {
-				return 1;
+				ready |= LINK_READ;
 			}
 			if (writing && (pfd.revents & POLLOUT)) {
-				return 1;
+				ready |= LINK_WRITE;
+			}
+			if (ready) {
+				return ready;
 			}
 			if (pfd.revents & POLLHUP) {
 				return 0;
