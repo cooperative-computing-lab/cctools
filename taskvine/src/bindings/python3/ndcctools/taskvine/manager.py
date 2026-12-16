@@ -1873,7 +1873,9 @@ class Manager(object):
     # @param file    The file object
     # @return The contents of the file as a strong.
     def fetch_file(self, file):
-        return cvine.vine_fetch_file(self._taskvine, file._file)
+        if cvine.vine_fetch_file(self._taskvine, file._file) is None:
+            return None
+        return cvine.vine_file_contents_as_bytes(file._file).decode("utf-8", "surrogateescape")
 
     ##
     # Un-declare a file that was created by @ref declare_file or similar methods.
