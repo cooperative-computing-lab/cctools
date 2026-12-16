@@ -6838,8 +6838,9 @@ const char *vine_fetch_file(struct vine_manager *m, struct vine_file *f)
 		return 0;
 	}
 
-	/* If the data has already been loaded, just return it, except for a local file, which may have changed on disk. */
-	if (f->data && f->type != VINE_FILE) {
+	/* A local file may have changed on disk, so it is always read again. */
+	/* If a non-local file has changed in size, its old data was already dropped, so any data still here can be returned. */
+	if (f->type != VINE_FILE && f->data) {
 		return f->data;
 	}
 
