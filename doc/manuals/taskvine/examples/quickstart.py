@@ -21,13 +21,12 @@ with factory:
     tasks = manager.wait_all(pbar=True)
 
     print(f"Task completion status:")
-    for task in list(tasks):
-        if task:
-            if task.successful():
-                print(f"Task {task.id} success exit_code: {task.exit_code} output: {task.output}",end="")
-            elif task.completed():
-                print(f"Task {task.id} failed exit_code: {task.exit_code} output: {task.output}",end="")
-            else:
-                print(f"task {task.id} incomplete: {task.result}")
+    for task in tasks:
+        if task.successful():
+            print(f"Task {task.id} success exit_code: {task.exit_code} output: {task.output}",end="")
+        elif task.completed():
+            print(f"Task {task.id} failed exit_code: {task.exit_code} output: {task.output}",end="")
+        else:
+            print(f"task {task.id} incomplete: {task.result}")
 
     print(f"All tasks complete.")
