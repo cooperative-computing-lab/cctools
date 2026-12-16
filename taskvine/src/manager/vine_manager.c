@@ -6691,6 +6691,9 @@ int vine_reset_file(struct vine_manager *m, struct vine_file *f)
 	f->recovery_task = NULL;
 	vine_task_delete(recovery_task);
 
+	free(f->data);
+	f->data = NULL;
+
 	f->original_producer_task_id = 0;
 	f->state = VINE_FILE_STATE_PENDING;
 	f->size = 0;
