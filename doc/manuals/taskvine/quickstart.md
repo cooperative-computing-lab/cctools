@@ -1,48 +1,65 @@
 # TaskVine Quickstart
 
-## Installation
+1. Installing via `conda` is the easiest method for most users.
+If you don't have `conda` already installed, then [Install Miniforge](https://github.com/conda-forge/miniforge#install).
 
-Installing via `conda` is the easiest method for most users.
-First, [Install Miniforge](https://github.com/conda-forge/miniforge#install) if you don't already have `conda` installed.
-Then, open a terminal and install `ndcctools` like this:
+2., Install `ndcctools` from the terminal like this:
 
 ```
 conda install -c conda-forge ndcctools
 ```
 
-Using a text editor, create a program called `quickstart.py` like this:
+3. Using your favorite text editor, create a program called `quickstart.py` like this:
 
 ```python
---8<-- "taskvine/quickstart/quickstart.py"
+--8<-- "taskvine/examples/quickstart.py"
 ```
 
-The Factory starts a local worker when the `with` block begins and stops it
-when the block ends. It obtains the connection information from the manager,
-so the program runs both the manager and its worker.
-
-Run the program at the command line like this:
+3. Run the program at the command line like this:
 
 ```
 python quickstart.py
 ```
 
-It should display output like this:
+It should display output similar to this:
 ```
-Listening on port 9123
-Submitting tasks...
-Waiting for tasks to complete...
+TaskVine manager quickstart-dthain-bc432821 listening on port 54386
+TaskVine factory starting 1 worker(s) on local system
+Submitting 100 tasks...
+Running tasks...
+Task 2 success output: Hello TaskVine 1 at 16:13:05
+Task 1 success output: Hello TaskVine 0 at 16:13:05
+Task 8 success output: Hello TaskVine 7 at 16:13:05
+...
+╭─────────────────────────────────────────── TaskVine Manager ───────────────────────────────────────────╮
+│ Using Workers  1 workers with 8 cores, 0 gpus, 4GB memory, 114GB disk                                  │
+│ Tasks Running  ━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   8/100                                        │
+│ Tasks Complete ━━━━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  16/100 0:00:03 0:00:11                        │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────
 ```
 
-The factory starts the worker automatically. The manager sends tasks to the
-worker for execution. As they complete, you will see output like this:
-```
-Task 1 completed with result      12     139     824
-Task 3 completed with result      99    1199    6672
-Task 2 completed with result     536    6314   36667
-All tasks done.
-```
+Congratulations! You have run your first TaskVine application on a local worker.
+But there is a lot more to learn about building large scale scientific workflows.
 
-Congratulations! You have now run a simple manager application that runs tasks on one local worker.
+## Next Steps
+
+TaskVine Quickstart 
+TaskVine Architecture
+Tour of Features
+Core API
+     Task Handling
+     Data Handling
+     Resource Management
+Extended APIs
+     VineReduce
+     VineGraph
+     VineFutures
+Workflow Integrations
+     Parsl + TaskVine
+     Dask + TaskVine
+     Makeflow + TaskVine
+Logging, Plotting, and Tuning
+
 To scale up, configure the Factory to launch more workers on a cluster or cloud
 facility, as described in [Running TaskVine Applications](../running/index.md).
 
