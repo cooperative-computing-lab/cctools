@@ -134,6 +134,17 @@ int check_worker_have_enough_disk_with_inputs(struct vine_manager *q, struct vin
 {
 	double available = w->resources->disk.total - MAX(0, t->resources_requested->disk) - w->resources->disk.inuse;
 
+	/* The disk box of a library is counted in disk.inuse, but inputs go to the cache, not to the library's sandbox,
+	 * so the box should not take room from the inputs. */
+	uint64_t library_id;
+	struct vine_task *library;
+	ITABLE_ITERATE(w->current_libraries, library_id, library)
+	{
+		if (library->current_resource_box) {
+			available += library->current_resource_box->disk;
+		}
+	}
+
 	int64_t missing = 0;
 	struct vine_mount *m;
 	LIST_ITERATE(t->input_mounts, m)
