@@ -15,6 +15,7 @@ See the file COPYING for details.
 #include "vine_txn_log.h"
 #include "vine_worker_info.h"
 
+#include "buffer.h"
 #include "create_dir.h"
 #include "debug.h"
 #include "host_disk_info.h"
@@ -490,16 +491,21 @@ vine_result_code_t vine_manager_put_task(
 	if (result != VINE_SUCCESS)
 		return result;
 
+	/* Assemble the whole description, so that it is sent as one message. */
+	buffer_t msg;
+	buffer_init(&msg);
+	buffer_abortonfailure(&msg, 1);
+
 	if (target) {
 		/* If the user provide mode bits manually, use them here. */
 		int mode = target->mode;
 		if (mode == 0)
 			mode = 0755;
 		/* A mini-task is identified by the file it creates. */
-		vine_manager_send(q, w, "mini_task %s %s %d %lld 0%o\n", target->source, target->cached_name, target->cache_level, (long long)target->size, mode);
+		buffer_putfstring(&msg, "mini_task %s %s %d %lld 0%o\n", target->source, target->cached_name, target->cache_level, (long long)target->size, mode);
 	} else {
 		/* A regular task is simply identified by a task id. */
-		vine_manager_send(q, w, "task %lld\n", (long long)t->task_id);
+		buffer_putfstring(&msg, "task %lld\n", (long long)t->task_id);
 	}
 
 	if (!command_line) {
@@ -507,36 +513,35 @@ vine_result_code_t vine_manager_put_task(
 	}
 
 	long long cmd_len = strlen(command_line);
-	vine_manager_send(q, w, "cmd %lld\n", (long long)cmd_len);
-	link_putlstring(w->link, command_line, cmd_len, time(0) + q->short_timeout);
-	debug(D_VINE, "%s\n", command_line);
+	buffer_putfstring(&msg, "cmd %lld\n", (long long)cmd_len);
+	buffer_putlstring(&msg, command_line, cmd_len);
 
 	if (t->needs_library) {
-		vine_manager_send(q, w, "needs_library %s\n", t->needs_library);
+		buffer_putfstring(&msg, "needs_library %s\n", t->needs_library);
 	}
 
 	if (t->provides_library) {
-		vine_manager_send(q, w, "provides_library %s\n", t->provides_library);
-		vine_manager_send(q, w, "function_slots %d\n", t->function_slots_total);
-		vine_manager_send(q, w, "func_exec_mode %d\n", t->func_exec_mode);
+		buffer_putfstring(&msg, "provides_library %s\n", t->provides_library);
+		buffer_putfstring(&msg, "function_slots %d\n", t->function_slots_total);
+		buffer_putfstring(&msg, "func_exec_mode %d\n", t->func_exec_mode);
 	}
 
-	vine_manager_send(q, w, "category %s\n", t->category);
+	buffer_putfstring(&msg, "category %s\n", t->category);
 
 	if (limits) {
-		vine_manager_send(q, w, "cores %s\n", rmsummary_resource_to_str("cores", limits->cores, 0));
-		vine_manager_send(q, w, "gpus %s\n", rmsummary_resource_to_str("gpus", limits->gpus, 0));
-		vine_manager_send(q, w, "memory %s\n", rmsummary_resource_to_str("memory", limits->memory, 0));
-		vine_manager_send(q, w, "disk %s\n", rmsummary_resource_to_str("disk", limits->disk, 0));
+		buffer_putfstring(&msg, "cores %s\n", rmsummary_resource_to_str("cores", limits->cores, 0));
+		buffer_putfstring(&msg, "gpus %s\n", rmsummary_resource_to_str("gpus", limits->gpus, 0));
+		buffer_putfstring(&msg, "memory %s\n", rmsummary_resource_to_str("memory", limits->memory, 0));
+		buffer_putfstring(&msg, "disk %s\n", rmsummary_resource_to_str("disk", limits->disk, 0));
 
 		/* Do not set end, wall_time if running the resource monitor. We let the monitor police these resources.
 		 */
 		if (q->monitor_mode != VINE_MON_WATCHDOG) {
 			if (limits->end > 0) {
-				vine_manager_send(q, w, "end_time %s\n", rmsummary_resource_to_str("end", limits->end, 0));
+				buffer_putfstring(&msg, "end_time %s\n", rmsummary_resource_to_str("end", limits->end, 0));
 			}
 			if (limits->wall_time > 0) {
-				vine_manager_send(q, w, "wall_time %s\n", rmsummary_resource_to_str("wall_time", limits->wall_time, 0));
+				buffer_putfstring(&msg, "wall_time %s\n", rmsummary_resource_to_str("wall_time", limits->wall_time, 0));
 			}
 		}
 	}
@@ -547,7 +552,7 @@ vine_result_code_t vine_manager_put_task(
 	char *var;
 	LIST_ITERATE(t->env_list, var)
 	{
-		vine_manager_send(q, w, "env %zu\n%s\n", strlen(var), var);
+		buffer_putfstring(&msg, "env %zu\n%s\n", strlen(var), var);
 	}
 
 	if (t->input_mounts) {
@@ -556,7 +561,7 @@ vine_result_code_t vine_manager_put_task(
 		{
 			char remote_name_encoded[PATH_MAX];
 			url_encode(m->remote_name, remote_name_encoded, PATH_MAX);
-			vine_manager_send(q, w, "infile %s %s %d\n", m->file->cached_name, remote_name_encoded, m->flags);
+			buffer_putfstring(&msg, "infile %s %s %d\n", m->file->cached_name, remote_name_encoded, m->flags);
 		}
 	}
 
@@ -566,19 +571,20 @@ vine_result_code_t vine_manager_put_task(
 		{
 			char remote_name_encoded[PATH_MAX];
 			url_encode(m->remote_name, remote_name_encoded, PATH_MAX);
-			vine_manager_send(q, w, "outfile %s %s %d\n", m->file->cached_name, remote_name_encoded, m->flags);
+			buffer_putfstring(&msg, "outfile %s %s %d\n", m->file->cached_name, remote_name_encoded, m->flags);
 		}
 	}
 
 	if (t->group_id) {
-		vine_manager_send(q, w, "groupid %d\n", t->group_id);
+		buffer_putfstring(&msg, "groupid %d\n", t->group_id);
 	}
 
-	// vine_manager_send returns the number of bytes sent, or a number less than
-	// zero to indicate errors. We are lazy here, we only check the last
-	// message we sent to the worker (other messages may have failed above).
+	buffer_putfstring(&msg, "end\n");
 
-	int r = vine_manager_send(q, w, "end\n");
+	debug(D_VINE, "tx to %s (%s): %s", w->hostname, w->addrport, buffer_tostring(&msg));
+	int r = link_putlstring(w->link, buffer_tostring(&msg), buffer_pos(&msg), time(0) + q->short_timeout);
+	buffer_free(&msg);
+
 	if (r >= 0) {
 		if (target) {
 			vine_file_replica_table_get_or_create(q, w, target->cached_name, target->type, target->cache_level, target->size, target->mtime);
