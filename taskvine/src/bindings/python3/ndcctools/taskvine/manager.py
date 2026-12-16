@@ -1867,15 +1867,27 @@ class Manager(object):
         return File(f)
 
     ##
-    # Fetch file contents from the cluster or local disk.
+    # Fetch the contents of a file from the cluster or local disk, as text.
+    # The contents must be valid UTF-8, otherwise UnicodeDecodeError is raised.
+    # Use @ref fetch_file_bytes when the contents may not be text.
     #
     # @param self    The manager to register this file
     # @param file    The file object
-    # @return The contents of the file as a strong.
+    # @return The contents of the file as a string, or None if it could not be fetched.
     def fetch_file(self, file):
+        data = self.fetch_file_bytes(file)
+        return None if data is None else data.decode("utf-8")
+
+    ##
+    # Fetch the raw contents of a file from the cluster or local disk.
+    #
+    # @param self    The manager to register this file
+    # @param file    The file object
+    # @return The contents of the file as bytes, or None if it could not be fetched.
+    def fetch_file_bytes(self, file):
         if cvine.vine_fetch_file(self._taskvine, file._file) is None:
             return None
-        return cvine.vine_file_contents_as_bytes(file._file).decode("utf-8", "surrogateescape")
+        return cvine.vine_file_contents_as_bytes(file._file)
 
     ##
     # Un-declare a file that was created by @ref declare_file or similar methods.

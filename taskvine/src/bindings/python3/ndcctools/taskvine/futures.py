@@ -433,7 +433,7 @@ class FutureFunctionCall(FunctionCall):
         if not self._saved_output and self._has_retrieved:
             if self.successful():
                 try:
-                    self.manager.fetch_file(self._output_file)
+                    self.manager.fetch_file_bytes(self._output_file)
                     output = cloudpickle.loads(self._output_file.contents())
                     if output['Success']:
                         self._saved_output = output['Result']
@@ -507,7 +507,7 @@ class FuturePythonTask(PythonTask):
         # fetch output file and load output
         if not self._output_loaded and self._has_retrieved:
             try:
-                self._module_manager.fetch_file(self._output_file)
+                self._module_manager.fetch_file_bytes(self._output_file)
                 # _output can be either the return value of a successful
                 # task or the exception object of a failed task.
                 self._output = cloudpickle.loads(self._output_file.contents())
