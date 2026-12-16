@@ -56,6 +56,8 @@ time_t vine_transfer_stoptime(int64_t size)
 	}
 
 	int64_t timeout = MAX(60, size / (rate / 10));
+	debug(D_VINE, "allowing %" PRId64 " s to transfer %" PRId64 " bytes, assuming an average rate of %.2lf MB/s", timeout, size, rate / MEGABYTE);
+
 	return time(0) + timeout;
 }
 
