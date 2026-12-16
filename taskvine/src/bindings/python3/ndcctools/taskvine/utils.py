@@ -32,6 +32,12 @@ def set_port_range(port):
     os.environ["TCP_HIGH_PORT"] = str(high_port)
 
 
+def unset_port_range():
+    """ Clears the range set by set_port_range, so that processes started later do not inherit it. """
+    os.environ.pop("TCP_LOW_PORT", None)
+    os.environ.pop("TCP_HIGH_PORT", None)
+
+
 # helper function that allows a function call to access a variable from a library's state
 def load_variable_from_library(var_name):
     return globals()[var_name]
