@@ -331,7 +331,7 @@ static void handle_idle_disconnect_request(struct vine_manager *q, struct vine_w
 
 	/* First check to see if this worker has any unique files that should not be lost. */
 
-	HASH_TABLE_ITERATE(w->current_files, cachename, replica)
+	HASH_TABLE_ITERATE(w->current_replicas, cachename, replica)
 	{
 		if (replica->type == VINE_TEMP) {
 			int c = vine_file_replica_table_count_replicas(q, cachename, VINE_FILE_REPLICA_STATE_READY);
@@ -995,17 +995,19 @@ void vine_update_catalog(struct vine_manager *m)
 
 static void cleanup_worker_files(struct vine_manager *q, struct vine_worker_info *w)
 {
-	if (!q || !w || hash_table_size(w->current_files) < 1) {
+	if (!q || !w || hash_table_size(w->current_replicas) < 1) {
 		return;
 	}
 
 	/* get the list of cached files before they are removed by worker disconnect */
 	char *cachename = NULL;
-	struct vine_file *f;
+	struct vine_file_replica *replica;
 
-	HASH_TABLE_ITERATE_SNAPSHOT(w->current_files, cachename, f)
+	HASH_TABLE_ITERATE_SNAPSHOT(w->current_replicas, cachename, replica)
 	{
-		delete_worker_file(q, w, cachename, f->cache_level, VINE_CACHE_LEVEL_WORKFLOW);
+		struct vine_file *f = hash_table_lookup(q->file_table, cachename);
+
+		delete_worker_file(q, w, cachename, replica->cache_level, VINE_CACHE_LEVEL_WORKFLOW);
 
 		/* clean up worker replicas from the replica table, because deleting a CREATING replica will result in its
 		 * state being DELETING, and deleting a DELETING replica does not change its state, so we need to manually
@@ -1129,7 +1131,7 @@ static void recall_worker_lost_temp_files(struct vine_manager *q, struct vine_wo
 	debug(D_VINE, "Recalling worker %s's temp files", w->hostname);
 
 	// Iterate over files we want might want to recover
-	HASH_TABLE_ITERATE(w->current_files, cached_name, info)
+	HASH_TABLE_ITERATE(w->current_replicas, cached_name, info)
 	{
 		/* Respond to a data loss due to worker removal by re-queuing the corresponding file
 		 * for replication. If the replica does not have any ready source, it will be silently
@@ -5060,6 +5062,11 @@ struct vine_task *send_library_to_worker(struct vine_manager *q, struct vine_wor
 		return t;
 	} else {
 		/* if failure, tasks was handled by handle_failure(...) according to result. */
+		if (result == VINE_APP_FAILURE) {
+			/* The library itself could not be sent, so count it as a failed instance. */
+			original->library_failed_count++;
+			original->time_when_last_failure = timestamp_get();
+		}
 		return 0;
 	}
 }
@@ -6093,7 +6100,7 @@ int vine_tune(struct vine_manager *q, const char *name, double value)
 		q->transfer_temps_recovery = !!((int)value);
 
 	} else if (!strcmp(name, "transient-error-interval")) {
-		if (value < 1) {
+		if (value < 0) {
 			q->transient_error_interval = VINE_DEFAULT_TRANSIENT_ERROR_INTERVAL;
 		} else {
 			q->transient_error_interval = value * ONE_SECOND;
@@ -6649,13 +6656,6 @@ int vine_prune_file(struct vine_manager *m, struct vine_file *f)
 			for (int i = 0; workers_array[i] != NULL; i++) {
 				struct vine_worker_info *w = (struct vine_worker_info *)workers_array[i];
 				delete_worker_file(m, w, f->cached_name, 0, 0);
-
-				/* update replica table for the worker */
-				struct vine_file_replica *removed_replica = vine_file_replica_table_remove(m, w, f->cached_name);
-				if (removed_replica) {
-					vine_file_replica_delete(removed_replica);
-				}
-
 				pruned_replica_count++;
 			}
 			set_free_values_array(workers_array);

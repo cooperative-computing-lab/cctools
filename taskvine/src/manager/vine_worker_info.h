@@ -62,8 +62,8 @@ struct vine_worker_info {
 	struct vine_resources *resources;
 	struct hash_table     *features;
 
-	/* Current files and tasks that have been transfered to this worker */
-	struct hash_table   *current_files;
+	/* Current replicas and tasks that have been transfered to this worker */
+	struct hash_table   *current_replicas;
 	struct itable       *current_tasks;
 	struct itable		*current_libraries;
 
