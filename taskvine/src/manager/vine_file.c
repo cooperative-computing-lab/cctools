@@ -98,7 +98,6 @@ struct vine_file *vine_file_create(const char *source, const char *cached_name, 
 		f->data = malloc(size + 1);
 		memcpy(f->data, data, size);
 		f->data[size] = 0;
-		f->data_size = size;
 	} else {
 		f->data = 0;
 	}
@@ -173,12 +172,12 @@ const char *vine_file_contents(struct vine_file *f)
 	return NULL;
 }
 
-/* Return the size of any kind of file.  If the contents are loaded, this is the length of the contents. */
+/* Return the size of any kind of file. */
 
 size_t vine_file_size(struct vine_file *f)
 {
 	if (f) {
-		return f->data ? f->data_size : f->size;
+		return f->size;
 	}
 
 	return 0;

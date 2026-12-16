@@ -911,7 +911,8 @@ and loaded into manager memory.  This is particularly useful for temporary files
 whose contents are not returned to the manager by default.
 @param m A manager object
 @param f A file object.
-@return A pointer to the contents of the file.  This will be freed with the file object.
+@return A pointer to the contents of the file.  It is owned by the file object and remains valid until
+the next call to @ref vine_wait or @ref vine_fetch_file.  Make a copy to keep the contents longer.
 On error, returns NULL with errno set to: ENOENT if the file was not yet created,
 EAGAIN if the fetch failed but can be tried again, EIO if some unexpected I/O error occurred.
 */

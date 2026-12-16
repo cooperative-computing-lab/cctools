@@ -474,6 +474,12 @@ static vine_msg_code_t handle_cache_update(struct vine_manager *q, struct vine_w
 
 		struct vine_file *f = hash_table_lookup(q->file_table, cachename);
 		if (f) {
+			/* If the file was created again with another size, the contents fetched before are out of date. */
+			if (f->data && f->size != (size_t)size) {
+				free(f->data);
+				f->data = 0;
+			}
+
 			/* We now know the size of the file. */
 			f->size = size;
 
@@ -6832,8 +6838,8 @@ const char *vine_fetch_file(struct vine_manager *m, struct vine_file *f)
 		return 0;
 	}
 
-	/* If the data has already been loaded, just return it. */
-	if (f->data) {
+	/* If the data has already been loaded, just return it, except for a local file, which may have changed on disk. */
+	if (f->data && f->type != VINE_FILE) {
 		return f->data;
 	}
 
@@ -6843,9 +6849,12 @@ const char *vine_fetch_file(struct vine_manager *m, struct vine_file *f)
 	case VINE_FILE:
 		/* It should already be on the local filesystem */
 		{
+			char *data;
 			size_t length;
-			if (copy_file_to_buffer(f->source, &f->data, &length) >= 0) {
-				f->data_size = length;
+			if (copy_file_to_buffer(f->source, &data, &length) >= 0) {
+				free(f->data);
+				f->data = data;
+				f->size = length;
 				return f->data;
 			} else {
 				/* something went wrong in loading the file. */
