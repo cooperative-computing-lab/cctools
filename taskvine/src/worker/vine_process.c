@@ -703,7 +703,7 @@ static int vine_process_sandbox_disk_measure(struct vine_process *p, int max_sec
 		struct vine_mount *m;
 		LIST_ITERATE(p->task->input_mounts, m)
 		{
-			char *path = string_format("%s/%s", p->sandbox, m->remote_name);
+			char *path = vine_sandbox_full_path(p, m->remote_name);
 			path_collapse(path, path, 0);
 			path_remove_trailing_slashes(path);
 			hash_table_insert(exclude_paths, path, (void *)1);
