@@ -67,7 +67,7 @@ struct vine_task *vine_task_create(const char *command_line)
 
 	t->max_forsaken = -1;
 
-	t->time_when_last_failure = -1;
+	t->time_when_last_failure = 0;
 
 	/* In the absence of additional information, a task consumes an entire worker. */
 	t->resources_requested = rmsummary_create(-1);
