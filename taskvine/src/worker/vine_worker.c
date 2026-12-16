@@ -99,8 +99,8 @@ static struct list *procs_waiting = NULL;
 /* An asynchronous message pending to be sent. */
 struct async_message {
 	struct link *link; // The link to the manager that the message is for.
-	char *text;        // The whole message.
-	size_t sent;       // Number of bytes already written to the link.
+	char *text;	   // The whole message.
+	size_t sent;	   // Number of bytes already written to the link.
 };
 
 /* List of asynchronous messages (struct async_message) pending to be sent to the manager */
