@@ -260,7 +260,8 @@ of a worker, then the task that created it will be re-executed. Temp files
 may also be replicated across workers to a degree set by the `vine_tune` parameter
 `temp-replica-count`. Temp file replicas are useful if significant work
 is required to re-execute the task that created it.
-The contents of a temporary file can be obtained with `fetch_file`
+The contents of a temporary file can be obtained as text with `fetch_file`,
+or as raw bytes in Python with `fetch_file_bytes`.
 
 If it is necessary to unpack a file before it is used,
 use the `declare_untar` transformation to wrap the file definition.
