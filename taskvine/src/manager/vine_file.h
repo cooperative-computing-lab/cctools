@@ -50,6 +50,7 @@ struct vine_file {
 	time_t mtime;       // Modification time of source data, if known.
 	mode_t mode;        // Manual override for Unix mode bits sent to worker.  Zero if unset.
 	char *data;         // Raw data for an input or output buffer.
+	size_t data_size;   // Length of data, which stays the same when size is updated later.
 	struct vine_task *mini_task; // Mini task used to generate the desired output file.
 	struct vine_task *recovery_task; // For temp files, a copy of the task that created it.
 	int original_producer_task_id;   // For temp files, the task ID of the original task that produces this file.

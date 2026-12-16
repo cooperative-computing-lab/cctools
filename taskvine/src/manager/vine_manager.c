@@ -6844,7 +6844,8 @@ const char *vine_fetch_file(struct vine_manager *m, struct vine_file *f)
 		/* It should already be on the local filesystem */
 		{
 			size_t length;
-			if (copy_file_to_buffer(f->source, &f->data, &length)) {
+			if (copy_file_to_buffer(f->source, &f->data, &length) >= 0) {
+				f->data_size = length;
 				return f->data;
 			} else {
 				/* something went wrong in loading the file. */

@@ -66,6 +66,7 @@ static vine_result_code_t vine_manager_get_buffer(struct vine_manager *q, struct
 				/* While not strictly necessary, add a null terminator to facilitate printing text data.
 				 */
 				f->data[f->size] = 0;
+				f->data_size = f->size;
 				*total_size += f->size;
 				r = VINE_SUCCESS;
 			} else {
