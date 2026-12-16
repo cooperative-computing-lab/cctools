@@ -27,7 +27,7 @@ def main():
 
     q = vine.Manager(port=0)
     q.tune("watch-library-logfiles", 1)  # get logs back from failed libraries
-    q.tune("transient-error-interval",2) # retry failed libraries quickly
+    q.tune("transient-error-interval", 1) # retry failed libraries quickly
     q.tune("max-library-retries", 2)     # retry failed libraries only twice
     print(f"TaskVine manager listening on port {q.port}")
 
@@ -47,6 +47,7 @@ def main():
     while not q.empty():
         t = q.wait(5)
         if t:
+            assert t.result == "missing library"
             print(f"task {t.id} completed with result {t.result} output {t.output}")
 
 if __name__ == '__main__':
