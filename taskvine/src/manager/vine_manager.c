@@ -108,8 +108,8 @@ See the file COPYING for details.
 /* Default value before disconnecting a worker that keeps forsaking tasks without any completions */
 #define VINE_DEFAULT_MAX_FORSAKEN_PER_WORKER 10
 
-/* Number of times in a row a url or mini task can fail at its origin before tasks that need it return as input missing. */
-#define VINE_MAX_ORIGIN_FAILURES 3
+/* Default value for number of times in a row a url or mini task can fail at its origin before tasks that need it return as input missing. */
+#define VINE_DEFAULT_MAX_ORIGIN_FAILURES 3
 
 /* Default value for maximum size of standard output from task.  (If larger, send to a separate file.) */
 #define MAX_TASK_STDOUT_STORAGE (1 * GIGABYTE)
@@ -578,7 +578,7 @@ static vine_msg_code_t handle_cache_invalid(struct vine_manager *q, struct vine_
 		if (failed_at_origin(q, w, f, transfer_id) && now >= f->time_of_origin_failure + q->transient_error_interval) {
 			f->origin_failures++;
 			f->time_of_origin_failure = now;
-			if (f->origin_failures == VINE_MAX_ORIGIN_FAILURES) {
+			if (f->origin_failures == q->max_origin_failures) {
 				notice(D_VINE, "%s failed %d times in a row at its origin, so tasks that need it return as input missing, and the last error was %s", f->source, f->origin_failures, message);
 			}
 		}
@@ -1596,7 +1596,7 @@ static int has_failed_origin_input(struct vine_manager *q, struct vine_task *t)
 		struct vine_file *f = m->file;
 
 		/* A url or mini task that keeps failing at its origin cannot be made, nor can a mini task whose input is missing. */
-		int failed = f->origin_failures >= VINE_MAX_ORIGIN_FAILURES || (f->type == VINE_MINI_TASK && has_failed_origin_input(q, f->mini_task));
+		int failed = f->origin_failures >= q->max_origin_failures || (f->type == VINE_MINI_TASK && has_failed_origin_input(q, f->mini_task));
 		if (!failed) {
 			continue;
 		}
@@ -4364,6 +4364,7 @@ struct vine_manager *vine_ssl_create(int port, const char *key, const char *cert
 
 	q->update_interval = VINE_UPDATE_INTERVAL;
 	q->max_library_retries = VINE_TASK_MAX_LIBRARY_RETRIES;
+	q->max_origin_failures = VINE_DEFAULT_MAX_ORIGIN_FAILURES;
 	q->resource_management_interval = VINE_RESOURCE_MEASUREMENT_INTERVAL;
 	q->transient_error_interval = VINE_DEFAULT_TRANSIENT_ERROR_INTERVAL;
 	q->max_task_stdout_storage = MAX_TASK_STDOUT_STORAGE;
@@ -6229,6 +6230,10 @@ int vine_tune(struct vine_manager *q, const char *name, double value)
 
 	} else if (!strcmp(name, "max-library-retries")) {
 		q->max_library_retries = MAX(1, value);
+
+	} else if (!strcmp(name, "max-origin-failures")) {
+		q->max_origin_failures = MAX(1, (int)value);
+
 	} else if (!strcmp(name, "disk-proportion-available-to-task")) {
 		if (value < 1 && value > 0) {
 			q->disk_proportion_available_to_task = value;
