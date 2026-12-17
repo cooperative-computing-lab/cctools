@@ -257,3 +257,106 @@ workers.max_workers = 20
 Creating the object alone does not start the factory. Use `with workers:` to
 start it with these settings and stop it automatically when the block ends.
 
+### Security
+
+By default, TaskVine does **not** perform any encryption or authentication,
+so any workers will be able to connect to your manager, and vice versa. This
+may be fine for a short running anonymous application, but is not safe for a
+long running application with a public name.
+
+We recommend that, at a minimum, you enable an application password to provide
+authentication between managers and workers.  And, consider enabling SSL
+to provide communication encryption.
+These features can be enabled independently.
+
+#### Password Authentication
+
+We recommend that you enable a password for your TaskVine applications.
+Create a file `vine.password` that contains a long string of random data like this:
+
+```
+openssl rand -hex 32 > vine.password
+```
+
+This password will be particular to your application, and only managers and
+workers with the same password will be able to interoperate.
+Then, modify your manager program to use the password:
+
+=== "Python"
+    ```python
+    m.set_password_file("vine.password")
+    ```
+
+=== "C"
+    ```C
+    vine_set_password_file(m, "vine.password");
+    ```
+
+
+And give the `--password` option to give the same password file to your
+workers:
+
+```sh
+$ vine_worker --password vine.password -M myproject
+```
+
+With this option enabled, both the manager and the workers will verify that the
+other has the matching password before proceeding.  Likewise, when workers perform
+peer-to-peer transfers, the password will be verified.
+
+Note that the password is **not** sent in the clear, but is securely verified
+through a SHA1-based mutual challenge-response protocol.
+
+#### SSL Encryption
+
+TaskVine can encrypt the communication between manager and workers using SSL.
+For this, you need to set the key and certificate (in PEM format) of your
+server when creating the manager.
+
+If you do not have a key and certificate at hand, but you want the
+communications to be encrypted, you can create your own key and certificate:
+
+```sh
+# Be aware that since this certificate would not be signed by any authority, it
+# cannot be used to prove the identity of the server running the manager.
+
+openssl req -x509 -newkey rsa:4096 -keyout MY_KEY.pem -out MY_CERT.pem -sha256 -days 365 -nodes
+```
+
+To activate SSL encryption, indicate the paths to the key and certificate when
+creating the manager:
+
+=== "Python"
+    ```python
+    # Import the taskvine module
+    import ndcctools.taskvine as vine
+    m = vine.Manager(port=9123, ssl=('MY_KEY.pem', 'MY_CERT.pem'))
+
+    # Alternatively, you can set ssl=True and let the python API generate
+    # temporary ssl credentials for the manager:
+    m = vine.Manager(port=9123, ssl=True)
+    ```
+
+=== "C"
+    ```
+    /* Import the taskvine module */
+    #include "taskvine.h"
+
+    /* Create a new manager listening on port 9123 */
+    struct vine_manager *m = vine_ssl_create(9123, 'MY_KEY.pem', 'MY_CERT.pem');
+    ```
+
+
+If you are using a [project name](#project-names-and-the-catalog-server) for
+your manager, then the workers will be aware that the manager is using SSL and
+communicate accordingly automatically. However, you are directly specifying the
+address of the manager when launching the workers, then you need to add the
+`--ssl` flag to the command line, as:
+
+```sh
+vine_worker (... other args ...) --ssl HOST PORT
+vine_factory (... other args ...) --ssl HOST PORT
+vine_status --ssl HOST PORT
+vine_submit_workers -T condor -E'--ssl' HOST PORT
+```
+
