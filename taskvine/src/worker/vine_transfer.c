@@ -11,6 +11,7 @@ See the file COPYING for details.
 #include "debug.h"
 #include "host_disk_info.h"
 #include "link.h"
+#include "macros.h"
 #include "path.h"
 #include "stringtools.h"
 #include "trash.h"
@@ -29,6 +30,18 @@ See the file COPYING for details.
 
 __attribute__((format(printf, 2, 3))) void send_message(struct link *l, const char *fmt, ...);
 int recv_message(struct link *l, char *line, int length, time_t stoptime);
+
+/*
+Assume a transfer rate of at least 1 MB/s, but allow at least 900 seconds.
+*/
+
+time_t vine_transfer_stoptime(int64_t size)
+{
+	int64_t timeout = MAX(900, size / MEGABYTE);
+	debug(D_VINE, "allowing %" PRId64 " s to transfer %" PRId64 " bytes", timeout, size);
+
+	return time(0) + timeout;
+}
 
 /*
 This module implements the streaming directory transfer,

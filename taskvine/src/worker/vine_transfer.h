@@ -27,4 +27,8 @@ int vine_transfer_get_any(struct link *lnk, const char *dirname, int64_t *totals
 
 int vine_transfer_request_any(struct link *lnk, const char *request_name, const char *dirname, int64_t *totalsize, int *mode, int *mtime, time_t stoptime, char **error_message);
 
+/* Return a stoptime for a transfer of size bytes. */
+
+time_t vine_transfer_stoptime( int64_t size );
+
 #endif

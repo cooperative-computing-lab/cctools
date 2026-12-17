@@ -6,6 +6,7 @@ See the file COPYING for details.
 
 #include "vine_transfer_server.h"
 #include "vine_protocol.h"
+#include "vine_cache_file.h"
 #include "vine_transfer.h"
 #include "vine_worker.h"
 
@@ -17,15 +18,13 @@ See the file COPYING for details.
 #include "url_encode.h"
 
 #include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 /* The initial timeout to wait for a command is short, to avoid unnecessary hangs */
 static int command_timeout = 5;
-
-/* The timeout to handle a valid transfer is much higher, to avoid false failures. */
-static int transfer_timeout = 3600;
 
 /* The server link from which connections are accepted */
 static struct link *transfer_link = 0;
@@ -56,7 +55,15 @@ static void vine_transfer_handler(struct link *lnk, struct vine_cache *cache)
 	if (link_readline(lnk, line, sizeof(line), time(0) + command_timeout)) {
 		if (sscanf(line, "get %s", filename_encoded) == 1) {
 			url_decode(filename_encoded, filename, sizeof(filename));
-			vine_transfer_put_any(lnk, cache, filename, VINE_TRANSFER_MODE_ANY, time(0) + transfer_timeout);
+			char *cached_path = vine_cache_data_path(cache, filename);
+			int64_t size = 0;
+			int mode;
+			time_t mtime;
+			if (!vine_cache_file_measure_metadata(cached_path, &mode, &size, &mtime)) {
+				size = 0;
+			}
+			free(cached_path);
+			vine_transfer_put_any(lnk, cache, filename, VINE_TRANSFER_MODE_ANY, vine_transfer_stoptime(size));
 		} else {
 			debug(D_VINE, "invalid peer transfer message: %s\n", line);
 		}

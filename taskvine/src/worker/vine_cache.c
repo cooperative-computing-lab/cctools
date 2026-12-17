@@ -570,13 +570,11 @@ static int do_worker_transfer(struct vine_cache *c, struct vine_cache_file *f, c
 		}
 	}
 
-	/* XXX A fixed timeout of 900 certainly can't be right! */
-
 	char *transfer_dir = vine_cache_transfer_path(c, ".");
 	int64_t totalsize;
 	int mode, mtime;
 
-	if (!vine_transfer_request_any(worker_link, source_path, transfer_dir, &totalsize, &mode, &mtime, time(0) + 900, error_message)) {
+	if (!vine_transfer_request_any(worker_link, source_path, transfer_dir, &totalsize, &mode, &mtime, vine_transfer_stoptime(f->size), error_message)) {
 		if (error_message && *error_message == NULL) {
 			*error_message = string_format("Could not transfer file from %s", f->source);
 		}
