@@ -377,17 +377,27 @@ Continue submitting and waiting for tasks until all work is complete,
 indicated by `empty`.
 
 It is possible to wait for one task specifically with
-either `m.wait_for_task_id` or `m.wait_for_task_tag`.
+either `wait_for_task_id` or wait_for_task_tag`.
 As with `wait`, a value of `None` will be returned if
 the desired task does not complete within the timeout:
 
-```python
-    # Wait for one specific task to complete:	
-    task = m.wait_for_task_id(1539,5)
+=== "Python"
+    ```python
+        # Wait for one specific task to complete:	
+        task = m.wait_for_task_id(1539,5)
 
-    # Wait for any task with this tag to complete:
-    task = m.wait_for_task_tag("dataset-k5",5)
-```
+        # Wait for any task with this tag to complete:
+        task = m.wait_for_task_tag("dataset-k5",5)
+    ```
+=== "C"
+    ```C
+        /* Wait for one specific task to complete: */
+        task = vine_wait_for_task_id(m,1539,5)
+
+        /* Wait for any task with this tag to complete: */
+        task = vine_wait_for_task_tag(m,"dataset-k5",5)
+    ```
+
 Note that a task should not be manipulated between `submit` and `wait`.
 A task in progress could be anywhere in its lifecycle: queued at the
 manager, queued at the worker, running at the worker, rescheduled
