@@ -86,8 +86,9 @@ machine to run multiple tasks concurrently:
 
 Note that a `with factory:` clause is needed around the rest of
 your program to cause the Factory to start the worker at the
-beginning, and clean it up at the end.  See [Running a TaskVine Program](running)
-for more ways to use the factory with a cluster batch system.
+beginning, and clean it up at the end.
+
+See [Running a TaskVine Program](running) for more ways to use the factory with a cluster batch system.
 
 ### Declaring Files
 
@@ -143,7 +144,7 @@ of a worker, then the task that created it will be re-executed. Temp files
 may also be replicated across workers to a degree set by the `vine_tune` parameter
 `temp-replica-count`. Temp file replicas are useful if significant work
 is required to re-execute the task that created it.
-The contents of a temporary file can be obtained with `fetch_file`
+The contents of a temporary file can be obtained with `fetch_file`.
 
 If it is necessary to unpack a file before it is used,
 use the `declare_untar` transformation to wrap the file definition.
@@ -165,6 +166,8 @@ tasks at once:
 `declare_untar` is an example of a [MiniTask](#minitasks), which is explained further below.
 
 
+See [Advanced Data Handling](advanced-data) for more ways to declare and handle files.
+
 ### Declaring Tasks
 
 TaskVine supports several forms of tasks: **Standard Tasks** consist
@@ -182,94 +185,99 @@ which will read the file `mydata` and produce `mydata.gz` as an output:
 
 === "Python"
     ```python
-    t = vine.Task("gzip < mydata > mydata.gz")
-    t.add_input(a, "mydata")
-    t.add_output(b, "mydata.gz")
+    task = vine.Task("gzip < mydata > mydata.gz")
+    task.add_input(a, "mydata")
+    task.add_output(b, "mydata.gz")
     ```
 
 === "C"
     ```C
-    struct vine_task *t = vine_task_create("gzip < mydata > mydata.gz");
-    vine_task_add_input(t, a, "mydata", 0)
-    vine_task_add_output(t, b, "mydata.gz", 0)
+    struct vine_task *task = vine_task_create("gzip < mydata > mydata.gz");
+    vine_task_add_input(task, a, "mydata", 0)
+    vine_task_add_output(task, b, "mydata.gz", 0)
     ```
 
-Note that each task will execute in a private sandbox at a worker.
-And so, each input and output file must be "attached" to the task
-under a specific name.  The task will only have access to those
-files specifically declared, and should not assume access to
-a general shared filesystem.
-
 When the task executes, the worker will create a **sandbox** directory,
-which serves as the working directory for the task.  Each of the input files
+which serves as the current working directory for the task.  Each of the attached input files
 and directories will be linked into the sandbox directory with the given remote names.
 The task should write its outputs into the current working directory,
 which will be extracted from the locations given in the `add_output` statements.
-
-The path of the sandbox directory is exported to
-the execution environment of each worker through the `VINE_SANDBOX` shell
-environment variable. This shell variable can be used in the execution
-environment of the worker to describe and access the locations of files in the
-sandbox directory.
+(The path of the sandbox directory is also exported to each task as the `VINE_SANDBOX` environment variable.)
 
 !!! warning
-    The remote names given go to the files should match the names in the
+    The remote names given go to the files must match the names in the
     command line of the task.
 
-In Python you may find it more convenient to declare a task as a dictionary.
+A `PythonTask` is an extension of a standard task.
+It is not defined with a command line to execute,
+but with a Python function and its arguments, like this:
 
 === "Python"
     ```python
-    t = vine.Task(
-        command = "./gzip < mydata > mydata.gz",
-        input_files = {
-            a : {
-                remote_name : "mydata",
-                cache : False
-            }
-        },
-        output_files = {
-            b : {
-                remote_name : "mydata.gz",
-                cache : False
-            }
-        }
-    )
+    def my_sum(x, y):
+        return x+y
+
+    # task to execute x = my_sum(1, 2)
+    t = vine.PythonTask(my_sum, 1, 2)
     ```
+
+A PythonTask is handled in the same way as a standard task,
+except that its output `t.output` is simply the Python return
+value of the function.  If the function should throw an exception,
+then the output will be the exception object.
+
+You can examine the result of a PythonTask like this:
+
+=== "Python"
+    ```
+    for task in tasks:
+        if isinstance(task.output, Exception):
+            print(f"Exception: {task.output}")
+        else:
+            print(f"Result: {task.output}")
+    ```
+
+A `PythonTask` is derived from `Task` and so all other methods for
+controlling scheduling, managing resources, and setting performance options
+all apply to `PythonTask` as well.
+
+See [Advanced Task Handling](advanced-tasks) for more ways to handle tasks,
+including Functions as a Service (FaaS).
+
+### Declaring Resources
 
 In addition to describing the input and output files, you may optionally
 specify additional details about the task that will assist TaskVine in
 making good scheduling decisions.
 
-If you are able, describe the resources needed by each task (cores, gpus,
-memory, disk) so that the worker can pack as many concurrent tasks.
-This is described in greater detail under [Managing Resources](#managing-resources).
+TaskVine will run best if you describe the resources needed by each task (cores, gpus,
+memory, disk) so that each worker can pack in all the tasks that fit.
+It is ok to just state the resources that you know and omit the others.
+For example, you can simply declare `t.set_cores(1)` if that is all that you know.
 
 You may also attach a `tag` to a task, which is just a user-defined string
-that describes the purpose of the task.  The tag is available as `t.tag`
-when the task is complete.
+that describes the purpose of the task, such as the dataset or configuration it is assigned to.
+The tag is available as `t.tag` when the task is complete.
 
 === "Python"
     ```python
     t.set_cores(2)
-    t.set_memory(4096)
-    t.set_tag("config-4.5.0")
-
-    # this can once again be done at task declaration as well:
-     t = vine.Task(
-        command = "./gzip < my-file > my-file.gz",
-        cores = 2,
-        memory = 4096,
-        tag = "config-4.5.0"
-     )
+    t.set_memory(256)
+    t.set_disk(16)
+    t.set_gpus(1)
+    t.set_tag("dataset-k5")
     ```
 
 === "C"
     ```C
-    vine_task_set_cores(t, 2);
-    vine_task_set_memory(t, 4096);
-    vine_task_set_tag(t, "config-4.5.0");
+    vine_task_set_cores(t,2);
+    vine_task_set_memory(t,4096);
+    vine_task_set_disk(t,4096);
+    vine_task_set_gpus(t,1);
+    vine_task_set_tag(t, "dataset-k5");
     ```
+
+See [Managing Resources](resources) for more ways to handle task resources.
 
 ### Managing Tasks
 
@@ -290,10 +298,9 @@ to a task:
 The easiest way to wait for all tasks to complete is via
 `m.as_completed()` which returns immediately with a generator
 of complete tasks.  Iterating over that object will cause
-the caller to block until any task completes.  If the `pbar`
-parameter is true, a live progress bar will be displayed
+the caller to block until the next task completes.  If the `pbar`
+parameter is True, a live progress bar will be displayed
 to show the number of workers, tasks running, and tasks complete.
-
 
 === "Python"
     ```python
@@ -369,14 +376,26 @@ If no task completes within the timeout, it returns null.
 Continue submitting and waiting for tasks until all work is complete,
 indicated by `empty`.
 
+It is possible to wait for one task specifically with
+either `m.wait_for_task_id` or `m.wait_for_task_tag`.
+As with `wait`, a value of `None` will be returned if
+the desired task does not complete within the timeout:
+
+```python
+    # Wait for one specific task to complete:	
+    task = m.wait_for_task_id(1539,5)
+
+    # Wait for any task with this tag to complete:
+    task = m.wait_for_task_tag("dataset-k5",5)
+```
 Note that a task should not be manipulated between `submit` and `wait`.
 A task in progress could be anywhere in its lifecycle: queued at the
 manager, queued at the worker, running at the worker, rescheduled
-after a failure, etc.  Its status and outputs are indeterminate until
-it is returned from the manager.
+after a failure, in the completed queue, etc.  Its status and outputs
+are indeterminate until it is returned from the manager.
 
-Once a task is returned from the manager, you may inspect the result,
-exit_code, standard output, and output files.
+Once a task is returned from the manager, you may freely inspect the result,
+exit_code, standard output, output files, and other properties of the task.
 
 !!! note
     The size of standard output is limited to 1 GB. Any output beyond 1 GB will be
@@ -384,17 +403,13 @@ exit_code, standard output, and output files.
     task to a file and specify the file as an output file of the task as
     described above.
 
-When you are done with the task, delete it (only needed for C):
+If using the C API, you must delete tasks and the manager when done with each:
 
 === "C"
     ```C
     vine_task_delete(t);
-    ```
-
-You may check to make sure that the manager is empty with `vine_empty`. When all
-is done, delete the manager (only needed for C):
-
-=== "C"
-    ```C
     vine_delete(m);
     ```
+
+See [Advanced Task Handling](advanced-tasks) for more ways to handle tasks.
+
