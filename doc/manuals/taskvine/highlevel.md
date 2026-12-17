@@ -5,42 +5,6 @@ that wrap around the standard task abstraction:
 
 ### Python Tasks
 
-A `PythonTask` is an extension of a standard task.
-It is not defined with a command line to execute,
-but with a Python function and its arguments, like this:
-
-=== "Python"
-    ```python
-    def my_sum(x, y):
-        return x+y
-
-    # task to execute x = my_sum(1, 2)
-    t = vine.PythonTask(my_sum, 1, 2)
-    ```
-
-A PythonTask is handled in the same way as a standard task,
-except that its output `t.output` is simply the Python return
-value of the function.  If the function should throw an exception,
-then the output will be the exception object.
-
-You can examine the result of a PythonTask like this:
-
-=== "Python"
-    ```
-    while not m.empty():
-        t = m.wait(5)
-        if t:
-            x = t.output
-            if isinstance(x, Exception):
-                print("Exception: {}".format(x))
-            else:
-                print("Result: {}".format(x))
-    ```
-
-A `PythonTask` is derived from `Task` and so all other methods for
-controlling scheduling, managing resources, and setting performance options
-all apply to `PythonTask` as well.
-
 When running a Python function remotely, it is assumed that the Python interpreter
 and libraries available at the worker correspond to the appropriate python environment for the task.
 If this is not the case, an environment file can be provided with t.set_environment:
