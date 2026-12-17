@@ -1562,6 +1562,9 @@ static int retrieve_ready_task(struct vine_manager *q, struct vine_task *t, doub
 	} else if (t->needs_library && !hash_table_lookup(q->library_templates, t->needs_library)) {
 		debug(D_VINE, "task %d does not match any submitted library named \"%s\"", t->task_id, t->needs_library);
 		result = VINE_RESULT_MISSING_LIBRARY;
+	} else if (t->max_retries > 0 && t->try_count > t->max_retries) {
+		debug(D_VINE, "task %d has used all its retries", t->task_id);
+		result = VINE_RESULT_MAX_RETRIES;
 	}
 	if (q->fixed_location_in_queue && t->has_fixed_locations) {
 		if (!vine_schedule_check_fixed_location(q, t)) {
