@@ -31,32 +31,14 @@ See the file COPYING for details.
 __attribute__((format(printf, 2, 3))) void send_message(struct link *l, const char *fmt, ...);
 int recv_message(struct link *l, char *line, int length, time_t stoptime);
 
-/* Totals of the peer transfers this process has received, inherited by forked children. */
-
-static int64_t peer_transfer_bytes = 0;
-static timestamp_t peer_transfer_usecs = 0;
-
-void vine_transfer_add_peer_stats(int64_t bytes, timestamp_t usecs)
-{
-	peer_transfer_bytes += bytes;
-	peer_transfer_usecs += usecs;
-}
-
 /*
-Mirror vine_manager_transfer_time(): assume the observed average rate, or 1 MB/s
-with less than one second of history, and fail a transfer that runs 10x slower,
-but allow at least 60 seconds.
+Assume a transfer rate of at least 1 MB/s, but allow at least 900 seconds.
 */
 
 time_t vine_transfer_stoptime(int64_t size)
 {
-	double rate = 1 * MEGABYTE;
-	if (peer_transfer_usecs > 1000000) {
-		rate = 1000000.0 * peer_transfer_bytes / peer_transfer_usecs;
-	}
-
-	int64_t timeout = MAX(60, size / (rate / 10));
-	debug(D_VINE, "allowing %" PRId64 " s to transfer %" PRId64 " bytes, assuming an average rate of %.2lf MB/s", timeout, size, rate / MEGABYTE);
+	int64_t timeout = MAX(900, size / MEGABYTE);
+	debug(D_VINE, "allowing %" PRId64 " s to transfer %" PRId64 " bytes", timeout, size);
 
 	return time(0) + timeout;
 }

@@ -9,7 +9,6 @@ See the file COPYING for details.
 
 #include "vine_cache.h"
 #include "link.h"
-#include "timestamp.h"
 
 typedef enum {
 	VINE_TRANSFER_MODE_ANY,
@@ -28,11 +27,7 @@ int vine_transfer_get_any(struct link *lnk, const char *dirname, int64_t *totals
 
 int vine_transfer_request_any(struct link *lnk, const char *request_name, const char *dirname, int64_t *totalsize, int *mode, int *mtime, time_t stoptime, char **error_message);
 
-/* Add a completed peer transfer to this process's totals, from which vine_transfer_stoptime() estimates a rate. */
-
-void vine_transfer_add_peer_stats( int64_t bytes, timestamp_t usecs );
-
-/* Return a stoptime for a transfer of size bytes, as vine_manager_transfer_time() does on the manager. */
+/* Return a stoptime for a transfer of size bytes. */
 
 time_t vine_transfer_stoptime( int64_t size );
 
