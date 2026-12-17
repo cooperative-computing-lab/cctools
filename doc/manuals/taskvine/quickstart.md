@@ -41,27 +41,26 @@ Task 8 success output: Hello TaskVine 7 at 16:13:05
 Congratulations! You have run your first TaskVine application on a local worker.
 But there is a lot more to learn about building large scale scientific workflows.
 
+Next: see [TaskVine Core API](core) to learn how to write TaskVine applications.
+
+
 ## Next Steps
 
-TaskVine Quickstart 
-TaskVine Architecture
-Tour of Features
-Core API
-     Task Handling
-     Data Handling
-     Resource Management
-Extended APIs
-     VineReduce
-     VineGraph
-     VineFutures
-Workflow Integrations
-     Parsl + TaskVine
-     Dask + TaskVine
-     Makeflow + TaskVine
-Logging, Plotting, and Tuning
-
-To scale up, configure the Factory to launch more workers on a cluster or cloud
-facility, as described in [Running TaskVine Applications](../running/index.md).
+- [TaskVine Overview](index)
+- [TaskVine Quickstart](quickstart)
+- [TaskVine Core API](core)
+- [Running at Scale](running)
+- [More Data Handling](data)
+- [More Resource Management](resources)
+- [Extended APIs](extended) 
+    - [VineReduce](extended#vinereduce)
+    - [VineGraph](extended#vinegraph)
+    - [VineFutures](extended#vinefutures)
+- [Workflow Integrations](workflow)
+    - [Parsl + TaskVine](workflow#parsl-and-taskvine)
+    - [Dask + TaskVine](workflow#dask-and-taskvine)
+    - [Makeflow + TaskVine](workflow#makeflow-and-taskvine)
+- [Logging, Plotting, and Tuning](logging)
 
 ## Example Applications
 
@@ -75,6 +74,3 @@ The following examples show more complex applications and various features of Ta
 - [Functional Example](example-functional.md)
 - [CFD Example](example-cfd.md)
 - [ObsPy Example](example-obspy.md)
-
-Read on to learn how to build applications from scratch and run large numbers of workers at scale.
-
