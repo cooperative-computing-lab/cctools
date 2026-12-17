@@ -8,7 +8,9 @@ import ndcctools.taskvine as vine
 
 ntasks = int(sys.argv[1]) if len(sys.argv) > 1 else 100
 
-manager = vine.Manager(port=0)
+# auto_password generates a random password that workers must present.
+# The factory below passes it to the workers it starts.
+manager = vine.Manager(port=0, auto_password=True)
 print(f"TaskVine manager {manager.name} listening on port {manager.port}")
 
 factory = vine.Factory(manager=manager, batch_type="local", workers=1)

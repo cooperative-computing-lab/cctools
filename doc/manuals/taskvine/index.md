@@ -1144,6 +1144,24 @@ peer-to-peer transfers, the password will be verified.
 Note that the password is **not** sent in the clear, but is securely verified
 through a SHA1-based mutual challenge-response protocol.
 
+In Python, the easiest way to get a password is to let the manager generate one,
+and let a [factory](#managing-workers-with-the-taskvine-factory) hand it to the workers:
+
+```python
+m = vine.Manager(port=0, auto_password=True)
+workers = vine.Factory(manager=m, batch_type="condor", workers=10)
+with workers:
+    ...
+```
+
+With `auto_password=True`, the manager writes a random password to a private
+file in its staging directory, and removes it when the manager is deleted.
+A `Factory` created with `manager=m` passes the manager's password (whether
+automatic, or set with `set_password` or `set_password_file`) to its workers,
+unless you give the factory a password of its own with `password=FILE`.
+If you start workers by hand instead, give them the same password file
+with the `--password` option, as above.
+
 #### SSL Encryption
 
 TaskVine can encrypt the communication between manager and workers using SSL.
