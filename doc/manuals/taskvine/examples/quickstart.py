@@ -1,28 +1,32 @@
-# Quick start example of taskvine with python functions
+#! /usr/bin/env python
 
-# Import the taskvine library.
+# TaskVine quickstart example.
+# Generates 100 hello-world tasks that run on a local worker.
+
 import ndcctools.taskvine as vine
 
-# Create a new manager
-m = vine.Manager([9123, 9129])
-print(f"Listening on port {m.port}")
+manager = vine.Manager(port=0)
+print(f"TaskVine manager {manager.name} listening on port {manager.port}")
 
-# Declare a common input file to be shared by multiple tasks.
-f = m.declare_url("https://www.gutenberg.org/cache/epub/2600/pg2600.txt", cache="workflow")
+factory = vine.Factory(manager=manager,batch_type="local",workers=1)
+print(f"TaskVine factory starting {factory.min_workers} worker(s) on {factory.batch_type} system")
 
-# Submit several tasks using that file.
-print("Submitting tasks...")
-for keyword in ['needle', 'house', 'water']:
-    task = vine.Task(f"grep {keyword} warandpeace.txt | wc")
-    task.add_input(f, "warandpeace.txt")
-    task.set_cores(1)
-    m.submit(task)
+with factory:
+    print(f"Submitting tasks...")
+    for value in range (0,100):
+        task = vine.Task(f"echo Hello TaskVine {value}!")
+        manager.submit(task)
 
-# As they complete, display the results:
-print("Waiting for tasks to complete...")
-while not m.empty():
-    task = m.wait(5)
-    if task:
-        print(f"Task {task.id} completed with result {task.output}")
+    print(f"Waiting for tasks...")
+    tasks = manager.wait_all(pbar=True)
 
-print("All tasks done.")
+    print(f"Task completion status:")
+    for task in tasks:
+        if task.successful():
+            print(f"Task {task.id} success exit_code: {task.exit_code} output: {task.output}",end="")
+        elif task.completed():
+            print(f"Task {task.id} failed exit_code: {task.exit_code} output: {task.output}",end="")
+        else:
+            print(f"task {task.id} incomplete: {task.result}")
+
+    print(f"All tasks complete.")
