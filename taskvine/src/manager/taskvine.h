@@ -938,6 +938,15 @@ but is still available on the manager's site, and can be recovered by submitting
 */
 int vine_prune_file(struct vine_manager *m, struct vine_file *f);
 
+/** Reset a temporary file, so that a new task can write it again.
+Its replicas are deleted, and tasks that refer to the file keep referring to it.
+Refused until the task that wrote the file is returned by @ref vine_wait, or while its recovery task is active.
+@param m A manager object
+@param f A temporary file object.
+@return One if the file was reset, zero otherwise.
+*/
+int vine_temp_reset(struct vine_manager *m, struct vine_file *f);
+
 //@}
 
 /** @name Functions - Managers */

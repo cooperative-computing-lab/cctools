@@ -460,3 +460,24 @@ void vine_temp_shift_disk_load(struct vine_manager *q, struct vine_worker_info *
 	/* We can clean up the original one safely when the replica arrives at the destination worker. */
 	vine_temp_clean_redundant_replicas(q, f);
 }
+
+/** Reset a temporary file, so that a new task can write it. */
+int vine_temp_reset(struct vine_manager *q, struct vine_file *f)
+{
+	if (!q || !f || f->type != VINE_TEMP) {
+		return 0;
+	}
+
+	/* Refuse while a task may still write the file. */
+	if (itable_lookup(q->tasks, f->original_producer_task_id)) {
+		return 0;
+	}
+	if (f->recovery_task && itable_lookup(q->tasks, f->recovery_task->task_id)) {
+		return 0;
+	}
+
+	vine_prune_file(q, f);
+	vine_file_reset(f);
+
+	return 1;
+}

@@ -7,10 +7,12 @@ See the file COPYING for details.
 #include "vine_file.h"
 #include "vine_cached_name.h"
 #include "vine_counters.h"
+#include "vine_mount.h"
 #include "vine_task.h"
 
 #include "copy_stream.h"
 #include "debug.h"
+#include "list.h"
 #include "path.h"
 #include "stringtools.h"
 #include "timestamp.h"
@@ -134,6 +136,40 @@ struct vine_file *vine_file_create(const char *source, const char *cached_name, 
 	vine_counters.file.created++;
 
 	return f;
+}
+
+/*
+Reset a temp file so that another task can create it.
+The type, flags, cache_level, source, cached_name, mode, and refcount don't change.
+mini_task, source_worker, and change_message_shown are not used by temp files.
+*/
+
+void vine_file_reset(struct vine_file *f)
+{
+	f->state = VINE_FILE_STATE_PENDING;
+	f->size = 0;
+	f->mtime = 0;
+
+	free(f->data);
+	f->data = 0;
+
+	/* The recovery task could be shared with other files, so only remove this one from it. */
+	struct vine_task *recovery_task = f->recovery_task;
+	f->recovery_task = 0;
+	if (recovery_task) {
+		struct vine_mount *m;
+		LIST_ITERATE(recovery_task->output_mounts, m)
+		{
+			if (m->file == f) {
+				list_remove(recovery_task->output_mounts, m);
+				vine_mount_delete(m);
+				break;
+			}
+		}
+		vine_task_delete(recovery_task);
+	}
+
+	f->original_producer_task_id = 0;
 }
 
 /* Make a reference counted copy of a file object. */
