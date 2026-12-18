@@ -7,10 +7,12 @@ See the file COPYING for details.
 #include "vine_file.h"
 #include "vine_cached_name.h"
 #include "vine_counters.h"
+#include "vine_mount.h"
 #include "vine_task.h"
 
 #include "copy_stream.h"
 #include "debug.h"
+#include "list.h"
 #include "path.h"
 #include "stringtools.h"
 #include "timestamp.h"
@@ -134,6 +136,53 @@ struct vine_file *vine_file_create(const char *source, const char *cached_name, 
 	vine_counters.file.created++;
 
 	return f;
+}
+
+/*
+Put a temporary file back into the state that vine_file_create gives a fresh one, so that a new task can write it.
+The manager has checked that the file is a temporary file that no task is writing, and has deleted its replicas.
+Every member of struct vine_file appears here in order. Keep this in step with vine_file_create.
+*/
+void vine_file_reset(struct vine_file *f)
+{
+	/* type stays, the file is still the same temporary file. */
+	/* flags stay, they were chosen by the user when the file was declared. */
+	f->state = VINE_FILE_STATE_PENDING; /* No task has created the contents yet. */
+	/* cache_level stays, a temporary file is always kept for the whole workflow. */
+	/* source stays, it is only the fixed label of a temporary file. */
+	/* cached_name stays, it is the identity of the file in the manager's tables and in the tasks that read it. */
+	f->size = 0;  /* The size is that of the earlier contents. */
+	f->mtime = 0; /* So is the modification time. */
+	/* mode stays, it was chosen by the user with vine_file_set_mode. */
+
+	/* The contents fetched earlier are no longer those of the file. */
+	free(f->data);
+	f->data = 0;
+
+	/* mini_task stays, a temporary file never has one. */
+
+	/* The recovery task would write the earlier contents again, so the file gives it up. */
+	/* It refers to this file as its output, so clear the pointer before touching it. */
+	/* Other files written by the same task keep it, and for them it must not write this file again. */
+	struct vine_task *recovery_task = f->recovery_task;
+	f->recovery_task = 0;
+	if (recovery_task) {
+		struct vine_mount *m;
+		LIST_ITERATE(recovery_task->output_mounts, m)
+		{
+			if (m->file == f) {
+				list_remove(recovery_task->output_mounts, m);
+				vine_mount_delete(m);
+				break;
+			}
+		}
+		vine_task_delete(recovery_task);
+	}
+
+	f->original_producer_task_id = 0; /* The next task that writes the file becomes its producer. */
+	/* source_worker stays, it is only set in the substitute of a file and never in a declared file. */
+	f->change_message_shown = 0;
+	/* refcount stays, every task and declaration that refers to the file keeps its reference. */
 }
 
 /* Make a reference counted copy of a file object. */

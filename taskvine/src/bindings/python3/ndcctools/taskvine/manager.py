@@ -1892,16 +1892,18 @@ class Manager(object):
         cvine.vine_prune_file(self._taskvine, file._file)
 
     ##
-    # Reset a temporary file to the state of a fresh declaration, so that a
-    # new task may write the file that an earlier task wrote. Its replicas,
-    # recovery task, size, and modification time are dropped, and it is
-    # pending until the new task creates it.
+    # Reset a temporary file (see @ref declare_temp) to the state of a fresh
+    # declaration, so that a new task may write the file that an earlier task
+    # wrote. Its replicas, recovery task, size, and modification time are
+    # dropped, and it is pending until the new task creates it.
+    # The reset is refused until @ref wait has returned the task that last
+    # wrote the file, and while the recovery task of the file is queued or running.
     #
     # @param self    The manager.
     # @param file    The temporary file object.
-    # @return True if the file was reset, False if a task still writes it.
-    def reset_file(self, file):
-        return cvine.vine_reset_file(self._taskvine, file._file) == 1
+    # @return True if the file was reset, False if it is not a temporary file or the reset was refused.
+    def reset_temp(self, file):
+        return cvine.vine_temp_reset(self._taskvine, file._file) == 1
 
     # Deprecated, for backwards compatibility.
     def remove_file(self, file):

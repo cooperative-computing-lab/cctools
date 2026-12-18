@@ -460,3 +460,33 @@ void vine_temp_shift_disk_load(struct vine_manager *q, struct vine_worker_info *
 	/* We can clean up the original one safely when the replica arrives at the destination worker. */
 	vine_temp_clean_redundant_replicas(q, f);
 }
+
+/**
+Reset a temporary file to the state of a fresh declaration, so that a new task can be its creator.
+The file object stays, so tasks and declarations that refer to it keep doing so.
+Returns 1 if the file was reset, 0 if it is not a temporary file or the reset is refused.
+*/
+int vine_temp_reset(struct vine_manager *q, struct vine_file *f)
+{
+	if (!q || !f || f->type != VINE_TEMP) {
+		return 0;
+	}
+
+	/* Refuse until vine_wait has returned the task that last wrote the file. */
+	struct vine_task *producer = itable_lookup(q->tasks, f->original_producer_task_id);
+	if (producer && producer->state != VINE_TASK_DONE) {
+		return 0;
+	}
+
+	/* Refuse while the recovery task of the file is queued or running. */
+	if (f->recovery_task && f->recovery_task->state != VINE_TASK_INITIAL && f->recovery_task->state != VINE_TASK_DONE) {
+		return 0;
+	}
+
+	/* Delete the replicas of the earlier contents from the workers. */
+	vine_prune_file(q, f);
+
+	vine_file_reset(f);
+
+	return 1;
+}

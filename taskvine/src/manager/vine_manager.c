@@ -6666,43 +6666,6 @@ int vine_prune_file(struct vine_manager *m, struct vine_file *f)
 }
 
 /*
-Reset a temporary file to the state of a fresh declaration, so that a new task can be its creator.
-The file object stays, so tasks and declarations that refer to it keep doing so.
-*/
-
-int vine_reset_file(struct vine_manager *m, struct vine_file *f)
-{
-	if (!m || !f || f->type != VINE_TEMP) {
-		return 0;
-	}
-
-	/* Refuse while the task that last wrote the file, or its recovery task, may still write it. */
-	struct vine_task *producer = itable_lookup(m->tasks, f->original_producer_task_id);
-	if (producer && producer->state != VINE_TASK_DONE) {
-		return 0;
-	}
-	if (f->recovery_task && f->recovery_task->state != VINE_TASK_INITIAL && f->recovery_task->state != VINE_TASK_DONE) {
-		return 0;
-	}
-
-	vine_prune_file(m, f);
-
-	struct vine_task *recovery_task = f->recovery_task;
-	f->recovery_task = NULL;
-	vine_task_delete(recovery_task);
-
-	free(f->data);
-	f->data = NULL;
-
-	f->original_producer_task_id = 0;
-	f->state = VINE_FILE_STATE_PENDING;
-	f->size = 0;
-	f->mtime = 0;
-
-	return 1;
-}
-
-/*
 Careful: The semantics of undeclare_file are a little subtle.
 The user calls this function to indicate that they are done
 using a particular file, and there will be no more tasks

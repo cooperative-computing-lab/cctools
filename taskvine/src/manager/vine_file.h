@@ -60,6 +60,9 @@ struct vine_file {
 
 struct vine_file * vine_file_create( const char *source, const char *cached_name, const char *data, size_t size, vine_file_type_t type, struct vine_task *mini_task, vine_cache_level_t cache_level, vine_file_flags_t flags);
 
+/* Put a temporary file back into the state of a fresh declaration. Only vine_temp_reset should call this. */
+void vine_file_reset( struct vine_file *f );
+
 struct vine_file * vine_file_substitute_url( struct vine_file *f, const char *source, struct vine_worker_info *w );
 
 struct vine_file *vine_file_addref( struct vine_file *f );
