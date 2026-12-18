@@ -31,11 +31,11 @@ Task 2 success output: Hello TaskVine 1 at 16:13:05
 Task 1 success output: Hello TaskVine 0 at 16:13:05
 Task 8 success output: Hello TaskVine 7 at 16:13:05
 ...
-╭─────────────────────────────────────────── TaskVine Manager ───────────────────────────────────────────╮
-│ Using Workers  1 workers with 8 cores, 0 gpus, 4GB memory, 114GB disk                                  │
-│ Tasks Running  ━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   8/100                                        │
-│ Tasks Complete ━━━━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  16/100 0:00:03 0:00:11                        │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────
+╭────────────────────────────TaskVine Manager ──────────────────────────────────── 
+│ Using Workers  1 workers with 8 cores, 0 gpus, 4GB memory, 114GB disk           │
+│ Tasks Running  ━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   8/100                 │
+│ Tasks Complete ━━━━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  16/100 0:00:03 0:00:11 │
+╰─────────────────────────────────────────────────────────────────────────────────
 ```
 
 Congratulations! You have run your first TaskVine application on a local worker.
