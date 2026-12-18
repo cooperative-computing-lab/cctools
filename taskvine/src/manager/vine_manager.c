@@ -4940,6 +4940,17 @@ int vine_submit(struct vine_manager *q, struct vine_task *t)
 		return 0;
 	}
 
+	if (t->type == VINE_TASK_TYPE_STANDARD) {
+		struct vine_mount *m;
+		LIST_ITERATE(t->output_mounts, m)
+		{
+			if (m->file->recovery_task) {
+				notice(D_VINE, "vine_submit: temp file %s was already written by task %d, call vine_temp_reset before another task writes it", m->file->cached_name, m->file->original_producer_task_id);
+				return 0;
+			}
+		}
+	}
+
 	/* Assign a unique ID to each task only when submitted. */
 	t->task_id = q->next_task_id++;
 
